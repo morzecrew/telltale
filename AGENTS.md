@@ -14,8 +14,10 @@ go build ./cmd/telltale
 - `internal/core` imports no adapter and does no I/O: no `os`, no `os/exec`.
   A new capability that touches the host is a port in `core/ports.go` and an
   adapter under `internal/adapters/`. See `docs/architecture.md`.
-- A harness reaches telltale through the CLI and its `--json` report, never by
-  importing Go packages.
+- A harness reaches telltale through the CLI: the `--json` report, or
+  `telltale hook <harness> <event>`. A harness's decisions live in
+  `internal/harness/<name>`, which imports `core` and no adapter;
+  `cmd/telltale` wires them to the adapters.
 - New logic carries its test. A bug fix carries the test that failed before it.
 - Commit messages and pull request titles follow the `gitmoji-conventional`
   skill; check one with
