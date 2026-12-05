@@ -40,4 +40,33 @@ type Workspace interface {
 	// Baseline returns the accepted trace, and false when none is accepted yet.
 	Baseline(scenario string) ([]string, bool, error)
 	WriteBaseline(scenario string, lines []string) error
+	// Digests returns a sha256 for every file in the workspace, keyed by its
+	// workspace-relative path: what a pin records and later compares.
+	Digests() (map[string]string, error)
+}
+
+// State is where a repository keeps what is not committed: the pin a person
+// approved for the current branch, and the record of each verify run.
+type State interface {
+	// Pin returns the current branch's pin, and false when it has none.
+	Pin() (Pin, bool, error)
+	SavePin(Pin) error
+	RemovePin() error
+	// Tree names the working tree's content: equal trees, equal names.
+	Tree() (string, error)
+	SaveRecord(RunRecord) error
+	// Record returns the last verify run on a tree, and false when none ran.
+	Record(tree string) (RunRecord, bool, error)
+}
+
+// RunRecord is what a verify run left for a hook to read: on which tree it
+// ran and what it found.
+type RunRecord struct {
+	Tree     string   `json:"tree"`
+	Exit     int      `json:"exit"`
+	Checks   int      `json:"checks"`
+	Failed   int      `json:"failed"`
+	Drifted  []string `json:"drifted,omitempty"`
+	Tampered []string `json:"tampered,omitempty"`
+	Summary  string   `json:"summary"` // the failing checks, for a hook to quote
 }

@@ -9,8 +9,11 @@ package workspace
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +23,10 @@ import (
 
 // Dir is the workspace directory, relative to the repository root.
 const Dir = ".telltale"
+
+// Cache is the directory inside the workspace for run records: never read as
+// workspace content, never pinned.
+const Cache = "cache"
 
 // FS implements core.Workspace on the repository's files.
 type FS struct {
@@ -127,4 +134,38 @@ func (w FS) rel(path string) string {
 		return r
 	}
 	return path
+}
+
+// Digests hashes every file under the workspace directory but the cache,
+// keyed by its path relative to that directory, with forward slashes.
+func (w FS) Digests() (map[string]string, error) {
+	out := map[string]string{}
+	base := w.path()
+	cache := w.path(Cache)
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path == cache {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(base, path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(raw)
+		out[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		return nil
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return out, nil
+	}
+	return out, err
 }

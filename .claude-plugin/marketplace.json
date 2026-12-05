@@ -1,0 +1,14 @@
+{
+  "name": "telltale",
+  "owner": {
+    "name": "morzecrew"
+  },
+  "description": "telltale: requirements checked against the logs your code prints.",
+  "plugins": [
+    {
+      "name": "telltale",
+      "source": "./plugins/claude-code",
+      "description": "Pin requirements as log-trace checks before the code, and keep the session working until they pass."
+    }
+  ]
+}

@@ -11,6 +11,10 @@ import (
 // render writes the report for a person, or for a session reading a hook's
 // output: verdicts first, the evidence under each failure, drift last.
 func render(w io.Writer, rep core.Report) {
+	if len(rep.Tampered) > 0 {
+		fmt.Fprintf(w, "FAIL pinned files changed since the lock: %s\n     only the person who locked them changes them; they run `telltale lock` again\n\n",
+			strings.Join(rep.Tampered, ", "))
+	}
 	for _, s := range rep.Scenarios {
 		fmt.Fprintf(w, "scenario %s  %.1fs  exit %d  %d events\n", s.Name, s.Seconds, s.Exit, s.Events)
 		for _, r := range s.Results {
