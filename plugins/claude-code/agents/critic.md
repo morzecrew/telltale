@@ -60,7 +60,7 @@ End with this report and nothing after it:
 
 ```markdown
 ## Verdicts
-- R-n holds|violated|unknown — evidence
+- NNNN/R-n holds|violated|unknown — evidence
 
 ## Findings
 - [blocker|major|minor|nit] kind — summary

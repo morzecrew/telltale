@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--json` prints the verify report as one JSON document, for hooks and CI.
 
+- Requirement ids are reported with their intent file's number, `0012/R-1`, so two changes can each have an R-1. Intent files are named `NNNN-slug.yaml`, and two files with one number stop the run.
+
 - Intent files are YAML, decoded strictly: an unknown key, a malformed check, a duplicate requirement id, a requirement without checks or a stray file in `.telltale/intent/` stops the run, naming the file and line.
 
 - Traces are normalized to be equal across runs: times, ids and durations are dropped, the scratch directory and minted ULIDs and UUIDs are masked, and an ignore file drops chosen markers and fields.

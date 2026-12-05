@@ -22,7 +22,7 @@ func render(w io.Writer, rep core.Report) {
 			if !r.Pass {
 				verdict = "FAIL"
 			}
-			fmt.Fprintf(w, "  %-5s %s  %s\n", r.Requirement, verdict, r.Check)
+			fmt.Fprintf(w, "  %-10s %s  %s\n", r.Requirement, verdict, r.Check)
 			if r.Pass {
 				continue
 			}

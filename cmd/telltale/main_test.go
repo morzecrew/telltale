@@ -16,8 +16,8 @@ func fixture(t *testing.T, logLine string) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		".telltale/intent/0001.yaml":   "title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet{who=world}\n",
-		".telltale/scenarios/hello.sh": "echo 'starting'\necho '" + logLine + "'\n",
+		".telltale/intent/0001-greeting.yaml": "title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet{who=world}\n",
+		".telltale/scenarios/hello.sh":        "echo 'starting'\necho '" + logLine + "'\n",
 	}
 	for rel, body := range files {
 		path := filepath.Join(root, rel)
@@ -37,7 +37,7 @@ func TestVerifyAcceptAndDrift(t *testing.T) {
 	if code := run(context.Background(), root, []string{"verify"}, nil, &out, &errs); code != 0 {
 		t.Fatalf("verify exit %d\n%s%s", code, out.String(), errs.String())
 	}
-	if !strings.Contains(out.String(), "R-1   PASS") || !strings.Contains(out.String(), "no baseline yet") {
+	if !strings.Contains(out.String(), "0001/R-1   PASS") || !strings.Contains(out.String(), "no baseline yet") {
 		t.Fatalf("output:\n%s", out.String())
 	}
 	if code := run(context.Background(), root, []string{"accept"}, nil, &out, &errs); code != 0 {

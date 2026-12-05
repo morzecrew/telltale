@@ -22,11 +22,11 @@ requirements:
 `
 
 func TestDecodeIntent(t *testing.T) {
-	reqs, err := decodeIntent([]byte(intentYAML), "0001.yaml")
+	reqs, err := decodeIntent([]byte(intentYAML), "0001.yaml", "0001")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reqs) != 2 || reqs[0].ID != "R-1" || reqs[1].Text != "It exits cleanly: code 0." || reqs[1].Source != "0001.yaml" {
+	if len(reqs) != 2 || reqs[0].ID != "0001/R-1" || reqs[1].Text != "It exits cleanly: code 0." || reqs[1].Source != "0001.yaml" {
 		t.Fatalf("requirements %+v", reqs)
 	}
 	got := []string{}
@@ -67,23 +67,29 @@ func TestDecodeIntentRefuses(t *testing.T) {
 		if body == intentYAML {
 			t.Fatalf("%s: the mistake was not applied", name)
 		}
-		_, err := decodeIntent([]byte(body), "0001.yaml")
+		_, err := decodeIntent([]byte(body), "0001.yaml", "0001")
 		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasPrefix(err.Error(), "0001.yaml: ") {
 			t.Errorf("%s: err %v, want %q", name, err, tc.want)
 		}
 	}
-	if _, err := decodeIntent([]byte("\n"), "0001.yaml"); err == nil || !strings.Contains(err.Error(), "empty") {
+	if _, err := decodeIntent([]byte("\n"), "0001.yaml", "0001"); err == nil || !strings.Contains(err.Error(), "empty") {
 		t.Errorf("empty file: %v", err)
 	}
 }
 
 func TestRequirementsRefuseOtherFiles(t *testing.T) {
-	for _, name := range []string{"0001.md", "0001.yml"} {
+	for _, name := range []string{"0001-a.md", "0001-a.yml", "0001.yaml", "1-a.yaml", "0001-A.yaml", "greeting.yaml"} {
 		root := t.TempDir()
 		write(t, root, "intent/"+name, "title: x\n")
-		if _, err := (FS{Root: root}).Requirements(); err == nil || !strings.Contains(err.Error(), "an intent file is a .yaml file") {
+		if _, err := (FS{Root: root}).Requirements(); err == nil || !strings.Contains(err.Error(), "named NNNN-slug.yaml") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	root0 := t.TempDir()
+	write(t, root0, "intent/0001-a.yaml", intentYAML)
+	write(t, root0, "intent/0001-b.yaml", intentYAML)
+	if _, err := (FS{Root: root0}).Requirements(); err == nil || !strings.Contains(err.Error(), "number 0001 is taken by 0001-a.yaml") {
+		t.Errorf("duplicate number: %v", err)
 	}
 	root := t.TempDir()
 	write(t, root, "intent/.DS_Store", "junk")
