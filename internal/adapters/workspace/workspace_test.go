@@ -27,7 +27,7 @@ func TestReadsIntentScenariosAndIgnore(t *testing.T) {
 	w := FS{Root: root}
 
 	reqs, err := w.Requirements()
-	if err != nil || len(reqs) != 2 || reqs[0].Source != filepath.Join(Dir, "intent", "0001-a.yaml") {
+	if err != nil || len(reqs) != 2 || reqs[0].Source != filepath.Join(Dir, "intent", "0001-a.yaml") || reqs[1].ID != "0002/R-2" {
 		t.Fatalf("requirements %+v %v", reqs, err)
 	}
 	sc, err := w.Scenarios()

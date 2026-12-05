@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -14,7 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// An intent file, `.telltale/intent/NNNN-slug.yaml`:
+// An intent file, `.telltale/intent/NNNN-slug.yaml`, one per change:
 //
 //	title: Refuse reservations over stock
 //	context: |
@@ -26,6 +25,10 @@ import (
 //	      - reserve-over → order.reserve.refused{reason=stock}
 //	    absent:
 //	      - reserve-over → order.reserved
+//
+// A requirement's id is written local, `R-1`, and read qualified by the
+// file's number, `0012/R-1`: two changes each have an R-1, and a report or a
+// drift line must say which.
 //
 // Decoding is strict, because a requirement that drops without an error is
 // a check that never runs: an unknown key, a malformed check, a duplicate id,
@@ -63,7 +66,10 @@ func (c *checks) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-var requirementID = regexp.MustCompile(`^R-\d+$`)
+var (
+	requirementID = regexp.MustCompile(`^R-\d+$`)
+	intentName    = regexp.MustCompile(`^(\d{4})-[a-z0-9][a-z0-9-]*\.yaml$`)
+)
 
 // unknownField rewrites the decoder's wording, which names Go types.
 var unknownField = regexp.MustCompile(`field (\S+) not found in type \S+`)
@@ -77,19 +83,25 @@ func (w FS) Requirements() ([]core.Requirement, error) {
 		return nil, err
 	}
 	var all []core.Requirement
+	numbers := map[string]string{}
 	for _, e := range entries {
 		path := w.path("intent", e.Name())
-		switch {
-		case strings.HasPrefix(e.Name(), "."):
+		if strings.HasPrefix(e.Name(), ".") {
 			continue
-		case e.IsDir() || filepath.Ext(e.Name()) != ".yaml":
-			return nil, fmt.Errorf("%s: an intent file is a .yaml file", w.rel(path))
 		}
+		m := intentName.FindStringSubmatch(e.Name())
+		if e.IsDir() || m == nil {
+			return nil, fmt.Errorf("%s: an intent file is named NNNN-slug.yaml, like 0012-refuse-overstock.yaml", w.rel(path))
+		}
+		if other, ok := numbers[m[1]]; ok {
+			return nil, fmt.Errorf("%s: number %s is taken by %s", w.rel(path), m[1], other)
+		}
+		numbers[m[1]] = e.Name()
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		reqs, err := decodeIntent(raw, w.rel(path))
+		reqs, err := decodeIntent(raw, w.rel(path), m[1])
 		if err != nil {
 			return nil, err
 		}
@@ -98,7 +110,7 @@ func (w FS) Requirements() ([]core.Requirement, error) {
 	return all, nil
 }
 
-func decodeIntent(raw []byte, source string) ([]core.Requirement, error) {
+func decodeIntent(raw []byte, source, number string) ([]core.Requirement, error) {
 	fail := func(format string, args ...any) ([]core.Requirement, error) {
 		return nil, fmt.Errorf("%s: %s", source, fmt.Sprintf(format, args...))
 	}
@@ -152,7 +164,7 @@ func decodeIntent(raw []byte, source string) ([]core.Requirement, error) {
 			return fail("%s: no checks; add expect or absent", r.ID)
 		}
 		seen[r.ID] = true
-		req := core.Requirement{ID: r.ID, Text: strings.TrimSpace(r.Text), Source: source}
+		req := core.Requirement{ID: number + "/" + r.ID, Text: strings.TrimSpace(r.Text), Source: source}
 		for _, group := range []struct {
 			absent bool
 			nodes  checks

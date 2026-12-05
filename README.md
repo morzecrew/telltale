@@ -19,9 +19,11 @@ person reads when production misbehaves.
   ignore                            markers and fields that never enter a trace
 ```
 
-An intent file is YAML: a title, optional `context` prose for people, and the
+An intent file is YAML, one per change, named `NNNN-slug.yaml` with a number
+no other file uses: a title, optional `context` prose for people, and the
 requirements, each with an id, a sentence, and its checks under `expect` and
-`absent`.
+`absent`. An id is written `R-1` and reported with its file's number,
+`0012/R-1`, so two changes can each have an R-1.
 
 ```yaml
 title: Refuse reservations over stock
@@ -64,16 +66,16 @@ reads.
 
 ```text
 scenario reserve-over  0.8s  exit 0  4 events
-  R-1   PASS  expect: reserve-over → order.reserve.refused{reason=stock}
-  R-1   PASS  expect: reserve-over → scenario.exit{code=0}
-  R-2   FAIL  expect: reserve-over → stock.level{after=3}
+  0012/R-1   PASS  expect: reserve-over → order.reserve.refused{reason=stock}
+  0012/R-1   PASS  expect: reserve-over → scenario.exit{code=0}
+  0012/R-2   FAIL  expect: reserve-over → stock.level{after=3}
         A refused reservation leaves stock unchanged.
         trace: stock.level after=0 before=3 sku=a1
-  R-2   PASS  absent: reserve-over → order.reserved
+  0012/R-2   PASS  absent: reserve-over → order.reserved
         uncited markers: cache.hit
         trace drifted from its baseline:
-        - stock.level after=3 before=3 sku=a1   [R-2]
-        + stock.level after=0 before=3 sku=a1   [R-2]
+        - stock.level after=3 before=3 sku=a1   [0012/R-2]
+        + stock.level after=0 before=3 sku=a1   [0012/R-2]
 
 3/4 checks pass, trace drift in: reserve-over
 ```
