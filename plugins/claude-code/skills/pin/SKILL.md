@@ -24,20 +24,30 @@ the session working until they pass. You write no product code in this skill.
 
 ## 2. Write the intent
 
-One file per change: `.telltale/intent/NNNN-short-slug.md`, the next free
-number. A `- R-n` line states one requirement in a sentence a user would
-recognise; the indented lines under it are its checks.
+One file per change: `.telltale/intent/NNNN-short-slug.yaml`, the next free
+number. Each requirement is one sentence a user would recognise, with its
+checks under `expect` and `absent`; `context` is optional prose for people.
 
-```markdown
-# 0003 Dry run changes nothing
-
-- R-1 A dry run plans every step and runs none.
-  expect: dry-run → plan{dry_run=true}
-  absent: dry-run → step.started
-  expect: dry-run → probe.fs{hash=unchanged}
-- R-2 A real run still runs the plan.
-  expect: apply → step.started
+```yaml
+title: Dry run changes nothing
+context: |
+  Why the change, in a few lines. Nothing reads this but people.
+requirements:
+  - id: R-1
+    text: A dry run plans every step and runs none.
+    expect:
+      - dry-run → plan{dry_run=true}
+      - dry-run → probe.fs{hash=unchanged}
+    absent:
+      - dry-run → step.started
+  - id: R-2
+    text: A real run still runs the plan.
+    expect:
+      - apply → step.started
 ```
+
+Quote a value that holds `: ` or ` #`, or starts with a backtick. Decoding is strict: an unknown key, a
+malformed check or a requirement without checks stops `telltale verify`.
 
 Rules that make a check worth having:
 

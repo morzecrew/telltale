@@ -16,7 +16,7 @@ func fixture(t *testing.T, logLine string) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		".telltale/intent/0001.md":     "- R-1 The app greets.\n  expect: hello → greet{who=world}\n",
+		".telltale/intent/0001.yaml":   "title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet{who=world}\n",
 		".telltale/scenarios/hello.sh": "echo 'starting'\necho '" + logLine + "'\n",
 	}
 	for rel, body := range files {

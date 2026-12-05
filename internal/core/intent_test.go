@@ -1,44 +1,32 @@
 package core
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestParseIntent(t *testing.T) {
-	body := "# 0001 Dry run\n\nProse is ignored.\n\n" +
-		"- R-1 A dry run changes nothing.\n" +
-		"  expect: dry-run → plan{dry_run=true, steps~render}\n" +
-		"  absent: dry-run -> step.started\n" +
-		"- R-2 A broken manifest is refused.\n" +
-		"  expect: broken → scenario.exit{code=2}\n"
-	reqs, err := ParseIntent(strings.NewReader(body), "0001.md")
+func TestParseCheck(t *testing.T) {
+	c, err := ParseCheck("dry-run → plan{dry_run=true, steps~render}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(reqs) != 2 || len(reqs[0].Checks) != 2 || len(reqs[1].Checks) != 1 {
-		t.Fatalf("got %+v", reqs)
-	}
-	c := reqs[0].Checks[0]
 	want := []Field{{Key: "dry_run", Value: "true"}, {Key: "steps", Contains: true, Value: "render"}}
-	if c.Absent || c.Scenario != "dry-run" || c.Marker != "plan" || len(c.Fields) != 2 || c.Fields[0] != want[0] || c.Fields[1] != want[1] {
-		t.Fatalf("first check %+v", c)
+	if c.Scenario != "dry-run" || c.Marker != "plan" || len(c.Fields) != 2 || c.Fields[0] != want[0] || c.Fields[1] != want[1] {
+		t.Fatalf("check %+v", c)
 	}
 	if got := c.String(); got != "expect: dry-run → plan{dry_run=true, steps~render}" {
 		t.Fatalf("String() = %q", got)
 	}
-	if a := reqs[0].Checks[1]; !a.Absent || a.Marker != "step.started" || a.Line != 7 {
-		t.Fatalf("absent check %+v", a)
+	if c, err := ParseCheck("  dry-run -> step.started "); err != nil || c.Marker != "step.started" || c.Fields != nil {
+		t.Fatalf("ascii arrow: %+v %v", c, err)
 	}
 }
 
-func TestParseIntentRefuses(t *testing.T) {
-	for name, body := range map[string]string{
-		"check without arrow":  "- R-1 x\n  expect: dry-run plan\n",
-		"check before any req": "  expect: s → m\n",
-		"field without op":     "- R-1 x\n  expect: s → m{novalue}\n",
+func TestParseCheckRefuses(t *testing.T) {
+	for name, s := range map[string]string{
+		"no arrow":         "dry-run plan",
+		"no marker":        "dry-run →",
+		"field without op": "s → m{novalue}",
+		"text after brace": "s → m{k=v} extra",
 	} {
-		if _, err := ParseIntent(strings.NewReader(body), "f.md"); err == nil {
+		if _, err := ParseCheck(s); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
 	}

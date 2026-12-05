@@ -46,7 +46,7 @@ func stop(t *testing.T, root string, active bool) string {
 func TestClaudeCodeHooks(t *testing.T) {
 	root := fixture(t, `{"msg":"greet","who":"world"}`)
 	gitRepo(t, root)
-	intent := filepath.Join(root, ".telltale", "intent", "0001.md")
+	intent := filepath.Join(root, ".telltale", "intent", "0001.yaml")
 
 	if out := stop(t, root, false); strings.TrimSpace(out) != "{}" {
 		t.Fatalf("unpinned stop: %s", out)
@@ -87,13 +87,13 @@ func TestClaudeCodeHooks(t *testing.T) {
 		t.Fatalf("second green stop: %s", out)
 	}
 
-	if err := os.WriteFile(intent, []byte("- R-1 The app greets.\n"), 0o644); err != nil {
+	if err := os.WriteFile(intent, []byte("title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := stop(t, root, false); !strings.Contains(out, "changed since the lock: intent/0001.md") {
+	if out := stop(t, root, false); !strings.Contains(out, "changed since the lock: intent/0001.yaml") {
 		t.Fatalf("stop after tampering: %s", out)
 	}
-	if _, out := cli(t, root, nil, "status"); !strings.Contains(out, "main: pinned, 2 files") || !strings.Contains(out, "intent/0001.md") {
+	if _, out := cli(t, root, nil, "status"); !strings.Contains(out, "main: pinned, 2 files") || !strings.Contains(out, "intent/0001.yaml") {
 		t.Fatalf("status: %s", out)
 	}
 	if code, out := cli(t, root, nil, "verify"); code != 1 || !strings.Contains(out, "pinned files changed since the lock") {

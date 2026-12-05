@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--json` prints the verify report as one JSON document, for hooks and CI.
 
+- Intent files are YAML, decoded strictly: an unknown key, a malformed check, a duplicate requirement id, a requirement without checks or a stray file in `.telltale/intent/` stops the run, naming the file and line.
+
 - Traces are normalized to be equal across runs: times, ids and durations are dropped, the scratch directory and minted ULIDs and UUIDs are masked, and an ignore file drops chosen markers and fields.
 
 - A scenario that outlives its timeout is killed with every process it started, so a background child cannot hold the run open.
