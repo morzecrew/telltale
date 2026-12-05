@@ -106,12 +106,53 @@ From the first spike ([docs/spikes/001-morzer.md](docs/spikes/001-morzer.md)):
 go install github.com/morzecrew/telltale/cmd/telltale@latest
 ```
 
+## With Claude Code
+
+Install the binary, then the plugin from this repository's marketplace:
+
+```sh
+go install github.com/morzecrew/telltale/cmd/telltale@latest
+```
+
+```text
+/plugin install telltale --marketplace morzecrew/telltale
+```
+
+A branch you never pin behaves as if the plugin were not there. On one you
+pin:
+
+1. `/telltale:pin` writes the change's intent and scenarios before any code,
+   runs `telltale verify` to show the new checks fail, and stops for you.
+2. You review them and run `telltale lock` in your own terminal. It records a
+   digest of every file in `.telltale/` for this branch.
+3. While the branch is pinned, the session cannot edit `.telltale/` or run
+   `telltale lock`, `unlock` or `accept`.
+4. When the session tries to finish, the Stop hook sends it back while the
+   working tree has no passing `telltale verify` run, or while a pinned file
+   changed. It sends it back at most three times in a row, then lets it stop
+   and tells you.
+5. On the first green run, it asks the session to run the `telltale:critic`
+   subagent, which runs its own probes and judges each requirement.
+
+`telltale status` shows the pin and the last run on the working tree;
+`telltale unlock` removes the pin.
+
+The hooks never run a scenario. They run outside Claude Code's sandbox, so the
+session runs `telltale verify` itself, under its own sandbox and permissions;
+verify records the result against the working tree's content in
+`.telltale/cache/`, which git ignores, and the Stop hook reads that record.
+
+Limits: the guard sees tool calls, so a shell command can still write to
+`.telltale/`; the Stop hook catches that by digest. A session that forges a
+run record by hand is not caught. telltale keeps an honest session on track;
+it is not a jail.
+
 ## Status
 
 Pre-alpha. The plan, in order:
 
 - [x] `verify` and `accept`, text and JSON reports
-- [ ] Claude Code adapter: a skill that writes the intent and scenarios before
+- [x] Claude Code adapter: a skill that writes the intent and scenarios before
       the code, a Stop hook that keeps the session working while a check
       fails, a hook that keeps the session from editing what was pinned, and
       a critic agent that probes the change
