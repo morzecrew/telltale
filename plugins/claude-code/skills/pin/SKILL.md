@@ -1,0 +1,96 @@
+---
+name: pin
+description: Write a change's requirements as telltale log-trace checks and the scenarios that drive them, before any code, and hand them to the user to lock. Use when the user asks to pin, specify or write requirements for a change in a repository that uses telltale, or starts a change with /telltale:pin.
+---
+
+# Pin a change before writing it
+
+You write what the change must do as checks on the logs its scenarios print.
+The user reads them, runs `telltale lock`, and from then on the Stop hook keeps
+the session working until they pass. You write no product code in this skill.
+
+## 1. Know what the logs can show (about 5 minutes)
+
+- Read `.telltale/` if it exists: intent files, scenarios, `ignore`.
+- Find how the code logs. A record's marker is its `kind`, else `msg`, else
+  `event`; its other fields are what a check can condition on.
+- Run an existing scenario, or the program with JSON logs, and look at real
+  records. Write checks against markers you have seen, or against log lines
+  the change will add.
+- When the behaviour is a side effect the code does not log (a file written,
+  a row stored, a request sent), plan a probe: the scenario measures it and
+  prints one JSON line, for example
+  `echo "{\"kind\":\"probe.fs\",\"hash\":\"$(find "$TELLTALE_TMP/repo" -type f | sort | xargs sha256sum | sha256sum | cut -c1-12)\"}"`.
+
+## 2. Write the intent
+
+One file per change: `.telltale/intent/NNNN-short-slug.md`, the next free
+number. A `- R-n` line states one requirement in a sentence a user would
+recognise; the indented lines under it are its checks.
+
+```markdown
+# 0003 Dry run changes nothing
+
+- R-1 A dry run plans every step and runs none.
+  expect: dry-run → plan{dry_run=true}
+  absent: dry-run → step.started
+  expect: dry-run → probe.fs{hash=unchanged}
+- R-2 A real run still runs the plan.
+  expect: apply → step.started
+```
+
+Rules that make a check worth having:
+
+1. **Pair every refusal with an acceptance.** Code that refuses everything
+   passes "bad input is refused". For each `absent:` or refusal, write the
+   scenario where valid input goes through.
+2. **Check the field that tells right from wrong.** `plan` alone also passes a
+   real run; `plan{dry_run=true}` does not. `k=v` is equality, `k~v` contains.
+3. **Never check volatile values.** Times, ids, durations and the scratch path
+   are normalized away; do not condition on them.
+4. **Every trace ends with `scenario.exit{code=N}`.** Check it when the exit
+   code is part of the behaviour.
+
+## 3. Write the scenarios
+
+`.telltale/scenarios/<name>.sh`, one per situation the checks name. Each runs
+from the repository root with bash and a fresh scratch directory in
+`$TELLTALE_TMP`:
+
+- build into `$TELLTALE_TMP`, run there, print the JSON logs to stdout or
+  stderr;
+- touch nothing outside `$TELLTALE_TMP`: no services, no network, no
+  containers on the host;
+- be deterministic: same code, same trace.
+
+## 4. Prove the checks can fail
+
+Run `telltale verify`. Before the code exists, every check about new
+behaviour must FAIL. A check that already passes proves nothing about the
+change: tighten it, or say plainly that it guards behaviour that exists today.
+Exit 3 means the workspace does not parse or a scenario cannot run: fix that
+first.
+
+## 5. Hand it to the user
+
+Show the user the intent file, each scenario, and the `telltale verify`
+output, and say which checks fail and why that is expected. Then stop and ask
+them to review it and run, in their own terminal:
+
+```sh
+telltale lock
+```
+
+Do not run `telltale lock`, `unlock` or `accept` yourself: approving the
+requirements is the user's act, and the hooks refuse it. Do not start the
+implementation until the user says the branch is locked.
+
+## After the lock
+
+- `.telltale/` is read-only for the session. If a requirement turns out wrong,
+  stop and tell the user; they unlock, edit and lock again.
+- Before you finish, run `telltale verify` and make every check pass. The Stop
+  hook reads that run and sends you back while a check fails on the current
+  tree.
+- New scenarios have no baseline until the user runs `telltale accept` and
+  commits `.telltale/traces/`.

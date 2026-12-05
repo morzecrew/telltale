@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -14,7 +15,10 @@ type fakeWorkspace struct {
 	reqs      []Requirement
 	scenarios []Scenario
 	baselines map[string][]string
+	digests   map[string]string
 }
+
+func (w *fakeWorkspace) Digests() (map[string]string, error) { return maps.Clone(w.digests), nil }
 
 func (w *fakeWorkspace) Requirements() ([]Requirement, error) { return w.reqs, nil }
 func (w *fakeWorkspace) Scenarios() ([]Scenario, error)       { return w.scenarios, nil }

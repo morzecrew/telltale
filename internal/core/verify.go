@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Deps are the adapters a verify run drives.
@@ -11,6 +12,7 @@ type Deps struct {
 	Workspace Workspace
 	Runner    Runner
 	Decoder   Decoder
+	State     State // optional: pins and run records; nil skips both
 }
 
 // Options choose what a verify run does.
@@ -25,6 +27,8 @@ type Report struct {
 	Checks    int              `json:"checks"`
 	Failed    int              `json:"failed"`
 	Drifted   []string         `json:"drifted,omitempty"`
+	Pinned    bool             `json:"pinned"`
+	Tampered  []string         `json:"tampered,omitempty"` // pinned files changed since the pin
 }
 
 // ScenarioReport is one scenario's run, its checks and its drift.
@@ -48,11 +52,11 @@ type CheckResult struct {
 	Evidence    []string `json:"evidence,omitempty"`
 }
 
-// Exit codes: 0 every check passes and no trace drifted; 1 a check failed;
-// 2 only drift. 3, could not run, belongs to the caller.
+// Exit codes: 0 every check passes and no trace drifted; 1 a check failed or
+// a pinned file changed; 2 only drift. 3, could not run, belongs to the caller.
 func (r Report) ExitCode() int {
 	switch {
-	case r.Failed > 0:
+	case r.Failed > 0, len(r.Tampered) > 0:
 		return 1
 	case len(r.Drifted) > 0:
 		return 2
@@ -78,6 +82,10 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 		return rep, err
 	}
 	ignore, err := d.Workspace.Ignore()
+	if err != nil {
+		return rep, err
+	}
+	pin, err := checkPin(d, opt, &rep)
 	if err != nil {
 		return rep, err
 	}
@@ -131,7 +139,94 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 		}
 		rep.Scenarios = append(rep.Scenarios, sr)
 	}
+
+	switch {
+	case d.State == nil:
+	case opt.Accept && rep.Pinned:
+		// Accepting is the person's act: the new baselines join the pin.
+		digests, err := d.Workspace.Digests()
+		if err != nil {
+			return rep, err
+		}
+		if err := d.State.SavePin(Pin{Branch: pin.Branch, Files: digests}); err != nil {
+			return rep, err
+		}
+	case !opt.Accept && len(opt.Only) == 0:
+		// Only a full run speaks for the tree: a hook reads this record.
+		if err := record(d.State, rep); err != nil {
+			return rep, err
+		}
+	}
 	return rep, nil
+}
+
+// checkPin compares the workspace with the branch's pin. Accepting over a pin
+// refuses when anything but a baseline changed: that change needs a person's
+// review and a new lock, not a side effect of accepting traces.
+func checkPin(d Deps, opt Options, rep *Report) (Pin, error) {
+	if d.State == nil {
+		return Pin{}, nil
+	}
+	pin, ok, err := d.State.Pin()
+	if err != nil || !ok {
+		return pin, err
+	}
+	rep.Pinned = true
+	digests, err := d.Workspace.Digests()
+	if err != nil {
+		return pin, err
+	}
+	changed := pin.Changed(digests)
+	if !opt.Accept {
+		rep.Tampered = changed
+		return pin, nil
+	}
+	var beyond []string
+	for _, path := range changed {
+		if !strings.HasPrefix(path, "traces/") {
+			beyond = append(beyond, path)
+		}
+	}
+	if len(beyond) > 0 {
+		return pin, fmt.Errorf("pinned files changed since the lock: %s; review them, then run `telltale lock` again before accepting", strings.Join(beyond, ", "))
+	}
+	return pin, nil
+}
+
+func record(st State, rep Report) error {
+	tree, err := st.Tree()
+	if err != nil {
+		return err
+	}
+	return st.SaveRecord(RunRecord{
+		Tree: tree, Exit: rep.ExitCode(), Checks: rep.Checks, Failed: rep.Failed,
+		Drifted: rep.Drifted, Tampered: rep.Tampered, Summary: Summary(rep),
+	})
+}
+
+// Summary is the report's failures in a few lines: what a hook hands back to
+// the session when it refuses to let it stop.
+func Summary(rep Report) string {
+	var b strings.Builder
+	if len(rep.Tampered) > 0 {
+		fmt.Fprintf(&b, "pinned files changed since the lock: %s\n", strings.Join(rep.Tampered, ", "))
+	}
+	for _, s := range rep.Scenarios {
+		for _, r := range s.Results {
+			if r.Pass {
+				continue
+			}
+			fmt.Fprintf(&b, "%s FAIL %s — %s\n", r.Requirement, r.Check, r.Text)
+			for _, e := range r.Evidence {
+				fmt.Fprintf(&b, "    trace: %s\n", e)
+			}
+		}
+	}
+	if len(rep.Drifted) > 0 {
+		fmt.Fprintf(&b, "trace drift in: %s\n", strings.Join(rep.Drifted, ", "))
+	}
+	fmt.Fprintf(&b, "%d/%d checks pass", rep.Checks-rep.Failed, rep.Checks)
+	return b.String()
 }
 
 func checkScenariosExist(reqs []Requirement, scenarios []Scenario, only []string) error {

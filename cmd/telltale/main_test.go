@@ -34,13 +34,13 @@ func fixture(t *testing.T, logLine string) string {
 func TestVerifyAcceptAndDrift(t *testing.T) {
 	root := fixture(t, `{"msg":"greet","who":"world","time":"now"}`)
 	var out, errs bytes.Buffer
-	if code := run(context.Background(), root, []string{"verify"}, &out, &errs); code != 0 {
+	if code := run(context.Background(), root, []string{"verify"}, nil, &out, &errs); code != 0 {
 		t.Fatalf("verify exit %d\n%s%s", code, out.String(), errs.String())
 	}
 	if !strings.Contains(out.String(), "R-1   PASS") || !strings.Contains(out.String(), "no baseline yet") {
 		t.Fatalf("output:\n%s", out.String())
 	}
-	if code := run(context.Background(), root, []string{"accept"}, &out, &errs); code != 0 {
+	if code := run(context.Background(), root, []string{"accept"}, nil, &out, &errs); code != 0 {
 		t.Fatalf("accept exit %d", code)
 	}
 	trace, _ := os.ReadFile(filepath.Join(root, ".telltale/traces/hello.trace"))
@@ -51,7 +51,7 @@ func TestVerifyAcceptAndDrift(t *testing.T) {
 	// The same requirement still holds, but the line gained a field: drift only.
 	os.WriteFile(filepath.Join(root, ".telltale/scenarios/hello.sh"), []byte(`echo '{"msg":"greet","who":"world","loud":true}'`+"\n"), 0o644)
 	out.Reset()
-	if code := run(context.Background(), root, []string{"verify", "--json"}, &out, &errs); code != 2 {
+	if code := run(context.Background(), root, []string{"verify", "--json"}, nil, &out, &errs); code != 2 {
 		t.Fatalf("drift exit %d\n%s", code, out.String())
 	}
 	var rep struct {
@@ -66,7 +66,7 @@ func TestVerifyAcceptAndDrift(t *testing.T) {
 func TestVerifyFails(t *testing.T) {
 	root := fixture(t, `{"msg":"greet","who":"nobody"}`)
 	var out, errs bytes.Buffer
-	if code := run(context.Background(), root, []string{"verify"}, &out, &errs); code != 1 {
+	if code := run(context.Background(), root, []string{"verify"}, nil, &out, &errs); code != 1 {
 		t.Fatalf("exit %d\n%s", code, out.String())
 	}
 	if !strings.Contains(out.String(), "trace: greet who=nobody") {
@@ -81,11 +81,11 @@ func TestUsageErrors(t *testing.T) {
 		"unknown verb": {"check"},
 		"unknown flag": {"verify", "--fast"},
 	} {
-		if code := run(context.Background(), t.TempDir(), args, &out, &errs); code != exitError {
+		if code := run(context.Background(), t.TempDir(), args, nil, &out, &errs); code != exitError {
 			t.Errorf("%s: exit %d", name, code)
 		}
 	}
-	if code := run(context.Background(), t.TempDir(), []string{"verify"}, &out, &errs); code != exitError || !strings.Contains(errs.String(), "no .telltale/") {
+	if code := run(context.Background(), t.TempDir(), []string{"verify"}, nil, &out, &errs); code != exitError || !strings.Contains(errs.String(), "no .telltale/") {
 		t.Errorf("no workspace: exit %d, %s", code, errs.String())
 	}
 }

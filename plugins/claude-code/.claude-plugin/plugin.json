@@ -1,0 +1,10 @@
+{
+  "name": "telltale",
+  "description": "Pin requirements as log-trace checks before the code, and keep the session working until they pass.",
+  "homepage": "https://github.com/morzecrew/telltale",
+  "repository": "https://github.com/morzecrew/telltale",
+  "license": "MIT",
+  "author": {
+    "name": "morzecrew"
+  }
+}

@@ -62,3 +62,27 @@ func TestBaselineRoundTrip(t *testing.T) {
 		t.Fatalf("got %q ok=%v err=%v", got, ok, err)
 	}
 }
+
+func TestDigestsSkipTheCache(t *testing.T) {
+	root := t.TempDir()
+	for rel, body := range map[string]string{
+		"intent/a.md":      "- R-1 x\n",
+		"cache/runs/x":     "{}",
+		"cache/.gitignore": "*\n",
+	} {
+		path := filepath.Join(root, Dir, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := FS{Root: root}.Digests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["intent/a.md"] == "" {
+		t.Fatalf("digests %v", got)
+	}
+}
