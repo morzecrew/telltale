@@ -20,14 +20,14 @@ func write(t *testing.T, root, rel, body string) {
 
 func TestReadsIntentScenariosAndIgnore(t *testing.T) {
 	root := t.TempDir()
-	write(t, root, "intent/0001-a.md", "# a\n- R-1 x\n  expect: s → m\n")
-	write(t, root, "intent/0002-b.md", "- R-2 y\n  absent: s → n\n")
+	write(t, root, "intent/0001-a.yaml", "title: a\nrequirements:\n  - id: R-1\n    text: x\n    expect: [s → m]\n")
+	write(t, root, "intent/0002-b.yaml", "title: b\nrequirements:\n  - id: R-2\n    text: y\n    absent: s → n\n")
 	write(t, root, "scenarios/s.sh", "true\n")
 	write(t, root, "ignore", "# comment\nmarker step.progress\nfield host\n")
 	w := FS{Root: root}
 
 	reqs, err := w.Requirements()
-	if err != nil || len(reqs) != 2 || reqs[0].Source != filepath.Join(Dir, "intent", "0001-a.md") {
+	if err != nil || len(reqs) != 2 || reqs[0].Source != filepath.Join(Dir, "intent", "0001-a.yaml") {
 		t.Fatalf("requirements %+v %v", reqs, err)
 	}
 	sc, err := w.Scenarios()

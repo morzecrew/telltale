@@ -7,14 +7,13 @@
 package core
 
 import (
-	"bufio"
 	"fmt"
-	"io"
 	"regexp"
 	"strings"
 )
 
-// Requirement is one line of an intent file and the trace facts that judge it.
+// Requirement is one requirement of an intent file and the trace facts that
+// judge it. Reading the file is the workspace adapter's job.
 type Requirement struct {
 	ID     string  `json:"id"`
 	Text   string  `json:"text"`
@@ -78,44 +77,20 @@ func (c Check) Matches(e Event) bool {
 	return true
 }
 
-var (
-	reqLine   = regexp.MustCompile(`^- (R-\d+)\s+(.*)$`)
-	checkLine = regexp.MustCompile(`^\s+(expect|absent):\s+(\S+)\s+(?:→|->)\s+([^\s{]+)(?:\{(.*)\})?\s*$`)
-)
+var checkGrammar = regexp.MustCompile(`^(\S+)\s+(?:→|->)\s+([^\s{]+)(?:\{(.*)\})?$`)
 
-// ParseIntent reads the requirements of one intent file. A line that is
-// neither a requirement nor a check under one is prose, and ignored; a line
-// that starts like a check and does not parse is an error, never prose.
-func ParseIntent(r io.Reader, source string) ([]Requirement, error) {
-	var reqs []Requirement
-	scanner := bufio.NewScanner(r)
-	for n := 1; scanner.Scan(); n++ {
-		line := scanner.Text()
-		if m := reqLine.FindStringSubmatch(line); m != nil {
-			reqs = append(reqs, Requirement{ID: m[1], Text: m[2], Source: source})
-			continue
-		}
-		m := checkLine.FindStringSubmatch(line)
-		if m == nil {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "expect:") || strings.HasPrefix(trimmed, "absent:") {
-				return nil, fmt.Errorf("%s:%d: malformed check %q", source, n, trimmed)
-			}
-			continue
-		}
-		if len(reqs) == 0 {
-			return nil, fmt.Errorf("%s:%d: check before any requirement", source, n)
-		}
-		fields, err := parseFields(m[4])
-		if err != nil {
-			return nil, fmt.Errorf("%s:%d: %w", source, n, err)
-		}
-		last := &reqs[len(reqs)-1]
-		last.Checks = append(last.Checks, Check{
-			Absent: m[1] == "absent", Scenario: m[2], Marker: m[3], Fields: fields, Line: n,
-		})
+// ParseCheck reads one check, `scenario → marker{key=value, key~value}`. The
+// caller sets Absent and Line: they come from where the check was written.
+func ParseCheck(s string) (Check, error) {
+	m := checkGrammar.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return Check{}, fmt.Errorf("check %q is not `scenario → marker` or `scenario → marker{key=value}`", s)
 	}
-	return reqs, scanner.Err()
+	fields, err := parseFields(m[3])
+	if err != nil {
+		return Check{}, fmt.Errorf("check %q: %w", s, err)
+	}
+	return Check{Scenario: m[1], Marker: m[2], Fields: fields}, nil
 }
 
 func parseFields(s string) ([]Field, error) {

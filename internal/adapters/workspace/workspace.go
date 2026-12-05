@@ -1,7 +1,7 @@
 // Package workspace reads and writes the files telltale keeps in a
 // repository, under .telltale/:
 //
-//	intent/*.md        requirements and their checks, one file per change
+//	intent/*.yaml      requirements and their checks, one file per change
 //	scenarios/*.sh     commands that drive behaviour and print its log
 //	traces/*.trace     accepted baselines, one per scenario
 //	ignore             `marker NAME` and `field KEY` lines left out of traces
@@ -35,31 +35,6 @@ type FS struct {
 
 func (w FS) path(parts ...string) string {
 	return filepath.Join(append([]string{w.Root, Dir}, parts...)...)
-}
-
-func (w FS) Requirements() ([]core.Requirement, error) {
-	files, err := filepath.Glob(w.path("intent", "*.md"))
-	if err != nil {
-		return nil, err
-	}
-	var all []core.Requirement
-	for _, f := range files {
-		reqs, err := parseFile(f, w.rel(f))
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, reqs...)
-	}
-	return all, nil
-}
-
-func parseFile(path, source string) ([]core.Requirement, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return core.ParseIntent(f, source)
 }
 
 func (w FS) Scenarios() ([]core.Scenario, error) {

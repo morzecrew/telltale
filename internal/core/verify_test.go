@@ -51,19 +51,26 @@ func (lineDecoder) Decode(out []byte) []Record {
 	return recs
 }
 
-const intent = `
-- R-1 A dry run plans and runs nothing.
-  expect: dry-run → plan{dry_run=true}
-  absent: dry-run → step.started
-- R-2 A broken manifest is refused.
-  expect: broken → scenario.exit{code=2}
-`
+func check(t *testing.T, absent bool, s string) Check {
+	t.Helper()
+	c, err := ParseCheck(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Absent = absent
+	return c
+}
 
 func setup(t *testing.T, runs fakeRunner) (*fakeWorkspace, Deps) {
 	t.Helper()
-	reqs, err := ParseIntent(strings.NewReader(intent), "0001.md")
-	if err != nil {
-		t.Fatal(err)
+	reqs := []Requirement{
+		{ID: "R-1", Text: "A dry run plans and runs nothing.", Source: "0001.yaml", Checks: []Check{
+			check(t, false, "dry-run → plan{dry_run=true}"),
+			check(t, true, "dry-run → step.started"),
+		}},
+		{ID: "R-2", Text: "A broken manifest is refused.", Source: "0001.yaml", Checks: []Check{
+			check(t, false, "broken → scenario.exit{code=2}"),
+		}},
 	}
 	ws := &fakeWorkspace{
 		reqs:      reqs,
