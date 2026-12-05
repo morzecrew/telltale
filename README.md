@@ -13,26 +13,39 @@ person reads when production misbehaves.
 
 ```text
 .telltale/
-  intent/0001-refuse-overstock.md   requirements and their checks, one file per change
+  intent/0012-refuse-overstock.yaml requirements and their checks, one file per change
   scenarios/reserve-over.sh         drives the behaviour and prints the log
   traces/reserve-over.trace         the accepted trace, committed
   ignore                            markers and fields that never enter a trace
 ```
 
-An intent file is markdown. Lines that start with `- R-n` are requirements; the
-indented `expect:` and `absent:` lines under one are its checks. Everything
-else is prose for people.
+An intent file is YAML: a title, optional `context` prose for people, and the
+requirements, each with an id, a sentence, and its checks under `expect` and
+`absent`.
 
-```markdown
-# 0012 Refuse reservations over stock
-
-- R-1 Over-stock reservation is refused.
-  expect: reserve-over → order.reserve.refused{reason=stock}
-  expect: reserve-over → scenario.exit{code=0}
-- R-2 A refused reservation leaves stock unchanged.
-  expect: reserve-over → stock.level{after=3}
-  absent: reserve-over → order.reserved
+```yaml
+title: Refuse reservations over stock
+context: |
+  Orders over stock used to reserve anyway and oversell.
+requirements:
+  - id: R-1
+    text: Over-stock reservation is refused.
+    expect:
+      - reserve-over → order.reserve.refused{reason=stock}
+      - reserve-over → scenario.exit{code=0}
+  - id: R-2
+    text: A refused reservation leaves stock unchanged.
+    expect:
+      - reserve-over → stock.level{after=3}
+    absent:
+      - reserve-over → order.reserved
 ```
+
+Decoding is strict, because a requirement that drops without an error is a
+check that never runs. These stop the run with the file and line: an unknown
+key, a malformed check, a duplicate id, a requirement with no checks, any
+other file in `intent/`, and a trailing comment, since ` #` would cut an
+unquoted value short. Quote a value that holds `: ` or starts with a backtick.
 
 A scenario is a bash script run from the repository root, with a fresh
 scratch directory in `$TELLTALE_TMP`. Every line it prints that is one JSON
@@ -76,8 +89,8 @@ scenario reserve-over  0.8s  exit 0  4 events
 
 ### Checks
 
-- `expect: S → m` holds when scenario `S`'s trace has a line with marker `m`;
-  `absent: S → m` holds when it has none.
+- A check `S → m` under `expect` holds when scenario `S`'s trace has a line
+  with marker `m`; under `absent`, when it has none. `->` works as the arrow.
 - `m{k=v}` also needs field `k` equal to `v`; `m{k~v}` needs it to contain `v`.
   Every condition must hold on the same line.
 - Every trace ends with `scenario.exit{code=N}`: a refusal is behaviour too.

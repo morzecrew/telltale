@@ -16,9 +16,10 @@ harness and the adapters.
 
 ## The core (`internal/core`)
 
-The domain and the use cases: requirements and checks parsed from intent
-files, traces normalized from log records, `Verify`, and the report. It holds
-no `os/exec` and no file I/O, so every rule in it is tested with fakes.
+The domain and the use cases: requirements and the check grammar, traces
+normalized from log records, `Verify`, and the report. It holds no `os/exec`
+and no file I/O, so every rule in it is tested with fakes. The intent file's
+format is the workspace adapter's: it decodes YAML into requirements.
 
 ## Ports
 
