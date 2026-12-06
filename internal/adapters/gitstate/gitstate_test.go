@@ -161,3 +161,24 @@ func TestRecordRoundTrip(t *testing.T) {
 		t.Fatalf("record %+v ok=%v err=%v", r, ok, err)
 	}
 }
+
+func TestPinDirReplacesTheGitDirectory(t *testing.T) {
+	root := repo(t)
+	g := state(root)
+	g.PinDir = filepath.Join(t.TempDir(), "pins-here")
+	if dir, err := g.Dir(); err != nil || dir != g.PinDir {
+		t.Fatalf("dir %q err %v", dir, err)
+	}
+	if err := g.SavePin(core.Pin{Branch: "main", Files: map[string]string{"a": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(g.PinDir, "pins", "main.json")); err != nil {
+		t.Fatalf("pin not under PinDir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".git", "telltale")); !os.IsNotExist(err) {
+		t.Fatalf("the git directory was written: %v", err)
+	}
+	if _, ok, _ := state(root).Pin(); ok {
+		t.Fatal("a pin under PinDir was read without it")
+	}
+}

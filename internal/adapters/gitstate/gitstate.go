@@ -35,6 +35,10 @@ import (
 type Git struct {
 	Root  string
 	Cache string // the self-ignoring directory for run records and sessions
+	// PinDir, when set, holds this repository's pins in place of the git
+	// directory: for a git directory telltale cannot write, as in a sandbox
+	// that mounts it read-only.
+	PinDir string
 }
 
 // TopLevel is the top level of the git repository dir is in.
@@ -58,6 +62,9 @@ func (g Git) git(stdin string, args ...string) (string, error) {
 
 // Dir is where pins live. A session's file tools have no business there.
 func (g Git) Dir() (string, error) {
+	if g.PinDir != "" {
+		return g.PinDir, nil
+	}
 	common, err := g.git("", "rev-parse", "--git-common-dir")
 	if err != nil {
 		return "", err

@@ -114,3 +114,20 @@ func TestLockRefusesWithoutGit(t *testing.T) {
 		t.Fatalf("lock outside git: %d %s", code, out)
 	}
 }
+
+func TestPinDirFromTheEnvironment(t *testing.T) {
+	root := fixture(t, `{"msg":"greet","who":"world"}`)
+	gitRepo(t, root)
+	dir := t.TempDir()
+	t.Setenv("TELLTALE_PIN_DIR", dir)
+	if code, out := cli(t, root, nil, "lock"); code != 0 {
+		t.Fatalf("lock: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pins", "main.json")); err != nil {
+		t.Fatalf("pin not in TELLTALE_PIN_DIR: %v", err)
+	}
+	_, out := cli(t, root, map[string]any{"cwd": root, "tool_name": "Write", "tool_input": map[string]string{"file_path": filepath.Join(dir, "pins", "main.json")}}, "hook", "claude-code", "guard")
+	if !strings.Contains(out, "deny") {
+		t.Fatalf("an edit to the pin directory was allowed: %q", out)
+	}
+}
