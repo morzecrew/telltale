@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale verify` records each full run against the working tree's content, so a hook can tell whether the tree it sees was verified and how it fared.
 
-- A Claude Code plugin: `/telltale:pin` writes requirements and scenarios before the code, hooks keep the session from editing what is pinned and from finishing while a check fails, and a critic subagent probes the change.
+- A Claude Code plugin: `/telltale:pin` writes requirements and scenarios before the code, hooks keep the session from editing what is pinned and from finishing while a check fails, and a critic subagent probes the change before the session finishes.
 
 - The Stop hook sends a session back once per working tree: one that stops again without changing a file is let go, and the user is told the checks still fail.
 

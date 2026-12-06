@@ -63,9 +63,18 @@ func TestStopAsksForTheCriticOnceThenReports(t *testing.T) {
 	if out.Decision != "block" || !strings.Contains(out.Reason, "telltale:critic") || !s.CriticAsked || s.Blocks != 0 {
 		t.Fatalf("first green: out %+v session %+v", out, s)
 	}
+	// The session stopped before the critic reported: sent back once more.
+	out, s = Stop(repo, s, true)
+	if out.Decision != "block" || !strings.Contains(out.Reason, "has not reported") || !s.CriticWaited {
+		t.Fatalf("second green, no verdict: out %+v session %+v", out, s)
+	}
 	out, _ = Stop(repo, s, true)
-	if out.Decision != "" || out.SystemMessage != "telltale: 9/9 checks pass." {
-		t.Fatalf("second green: %+v", out)
+	if out.Decision != "" || out.SystemMessage != "telltale: 9/9 checks pass. The critic did not report." {
+		t.Fatalf("third green, still no verdict: %+v", out)
+	}
+	s.CriticRan = true
+	if out, _ = Stop(repo, s, true); out.SystemMessage != "telltale: 9/9 checks pass." {
+		t.Fatalf("critic reported: %+v", out)
 	}
 	// A critic that already ran is not asked for again.
 	out, _ = Stop(repo, Session{CriticRan: true}, true)

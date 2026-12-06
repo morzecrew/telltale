@@ -83,8 +83,12 @@ func TestClaudeCodeHooks(t *testing.T) {
 	if out := stop(t, root, true); !strings.Contains(out, "telltale:critic") {
 		t.Fatalf("first green stop: %s", out)
 	}
+	if out := stop(t, root, true); !strings.Contains(out, "the critic has not reported") {
+		t.Fatalf("stop before the critic reported: %s", out)
+	}
+	cli(t, root, map[string]any{"session_id": "s1", "cwd": root, "agent_type": "telltale:critic"}, "hook", "claude-code", "subagent-stop")
 	if out := stop(t, root, true); !strings.Contains(out, `"systemMessage":"telltale: 1/1 checks pass."`) || strings.Contains(out, "block") {
-		t.Fatalf("second green stop: %s", out)
+		t.Fatalf("stop after the critic reported: %s", out)
 	}
 
 	if err := os.WriteFile(intent, []byte("title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet\n"), 0o644); err != nil {

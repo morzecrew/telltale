@@ -43,7 +43,7 @@ Claude Code is the first harness (`internal/harness/claudecode`,
 | Hook | Event | Does |
 |---|---|---|
 | guard | PreToolUse on Edit, Write, MultiEdit, NotebookEdit, Bash | denies writes to approved files, to new files outside `intent/` and `scenarios/`, and into the git directory's telltale state, and `telltale lock`, `unlock` or `accept` from the session |
-| stop | Stop | sends the session back while an approved file changed or the working tree has no passing run, unless only drafts fail, at most three times in a row and once per working tree; on the first green run, asks for the critic |
+| stop | Stop | sends the session back while an approved file changed or the working tree has no passing run, unless only drafts fail, at most three times in a row and once per working tree; on the first green run, asks for the critic, and once more if the critic has not reported |
 | subagent-stop | SubagentStop | remembers that the critic ran |
 
 What is approved is `core.Approved`: the branch's pin when a person locked

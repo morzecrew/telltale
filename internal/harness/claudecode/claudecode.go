@@ -57,6 +57,10 @@ type Session struct {
 	BlockedTree string `json:"blocked_tree,omitempty"` // the working tree the last refusal saw
 	CriticAsked bool   `json:"critic_asked"`           // the Stop hook asked for the critic once
 	CriticRan   bool   `json:"critic_ran"`             // the critic subagent finished in this session
+	// CriticWaited: the Stop hook sent the session back once more because
+	// the critic it asked for had not reported, as when it ran in the
+	// background and the session stopped before its verdict.
+	CriticWaited bool `json:"critic_waited,omitempty"`
 }
 
 // StopOutput is the Stop hook's JSON. An empty one means: stop, say nothing.
@@ -131,16 +135,25 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 			"requirements fail (%s). Review the drafts and run `telltale lock` to approve them.",
 			repo.Record.DraftFailed, strings.Join(repo.Drafts, ", "))}, s
 	}
-	if !s.CriticAsked && !s.CriticRan {
+	switch {
+	case !s.CriticAsked && !s.CriticRan:
 		s.CriticAsked = true
 		return StopOutput{Decision: "block", Reason: "telltale: every check passes. Before you finish, run the " +
-			"`telltale:critic` subagent on this change (Agent tool, subagent_type `telltale:critic`), fix what it reports " +
-			"at blocker or major, and run `telltale verify` again."}, s
+			"`telltale:critic` subagent on this change (Agent tool, subagent_type `telltale:critic`) and wait for its " +
+			"verdict. Fix what it reports at blocker or major, and run `telltale verify` again."}, s
+	case !s.CriticRan && !s.CriticWaited:
+		s.CriticWaited = true
+		return StopOutput{Decision: "block", Reason: "telltale: the critic has not reported on this change. If it is " +
+			"still running, wait for its verdict; if it never ran, run it now. Fix what it reports at blocker or " +
+			"major, and run `telltale verify` again."}, s
 	}
 	msg := fmt.Sprintf("telltale: %d/%d checks pass.", repo.Record.Checks-repo.Record.Failed, repo.Record.Checks)
 	if repo.Record.Exit == 2 {
 		msg = fmt.Sprintf("telltale: every check passes, but traces drifted in %s. Review the drift and run `telltale accept` if it is intended.",
 			strings.Join(repo.Record.Drifted, ", "))
+	}
+	if !s.CriticRan {
+		msg += " The critic did not report."
 	}
 	if len(repo.Record.Stale) > 0 {
 		msg += " Their cited decisions no longer match what was approved for " + strings.Join(repo.Record.Stale, "; ") +
