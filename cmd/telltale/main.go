@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/morzecrew/telltale/internal/adapters/gitstate"
 	"github.com/morzecrew/telltale/internal/adapters/jsonl"
@@ -78,10 +79,12 @@ func locate(cwd string) (string, gitstate.Git, bool) {
 		return cwd, gitstate.Git{}, false
 	}
 	return top, gitstate.Git{
-		Root:     top,
-		Cache:    filepath.Join(top, workspace.Dir, workspace.Cache),
-		PinDir:   os.Getenv("TELLTALE_PIN_DIR"),
-		Detached: os.Getenv("TELLTALE_BRANCH"),
+		Root:      top,
+		Cache:     filepath.Join(top, workspace.Dir, workspace.Cache),
+		PinDir:    os.Getenv("TELLTALE_PIN_DIR"),
+		Detached:  os.Getenv("TELLTALE_BRANCH"),
+		Workspace: workspace.Dir,
+		BaseRef:   os.Getenv("TELLTALE_BASE"),
 	}, true
 }
 
@@ -172,20 +175,28 @@ func pinVerb(cwd, verb string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "telltale: %s is not pinned\n", branch)
 	case "status":
-		pin, pinned, err := git.Pin()
+		a, ok, err := core.Approved(git)
 		if err != nil {
 			return fail(err)
 		}
-		if !pinned {
+		switch {
+		case !ok:
 			fmt.Fprintf(stdout, "%s: not pinned\n", branch)
-		} else {
+		case a.By == core.ApprovedByPin:
+			fmt.Fprintf(stdout, "%s: pinned, %d files\n", branch, len(a.Files))
+		default:
+			fmt.Fprintf(stdout, "%s: not pinned; %d files approved on the base %.12s\n", branch, len(a.Files), a.Ref)
+		}
+		if ok {
 			digests, err := ws.Digests()
 			if err != nil {
 				return fail(err)
 			}
-			fmt.Fprintf(stdout, "%s: pinned, %d files\n", branch, len(pin.Files))
-			if changed := pin.Changed(digests); len(changed) > 0 {
-				fmt.Fprintf(stdout, "changed since the lock: %v\n", changed)
+			if changed := a.Changed(digests); len(changed) > 0 {
+				fmt.Fprintf(stdout, "changed since approved: %s\n", strings.Join(changed, ", "))
+			}
+			if drafts := a.Drafts(digests); len(drafts) > 0 {
+				fmt.Fprintf(stdout, "drafts, not approved: %s\n", strings.Join(drafts, ", "))
 			}
 		}
 		tree, err := git.Tree()

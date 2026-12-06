@@ -52,6 +52,9 @@ type State interface {
 	Pin() (Pin, bool, error)
 	SavePin(Pin) error
 	RemovePin() error
+	// BaseFiles returns the commit the branch was cut from and the workspace
+	// files on it, and false when there is no base or it has none.
+	BaseFiles() (string, map[string]string, bool, error)
 	// Tree names the working tree's content: equal trees, equal names.
 	Tree() (string, error)
 	SaveRecord(RunRecord) error
@@ -68,5 +71,9 @@ type RunRecord struct {
 	Failed   int      `json:"failed"`
 	Drifted  []string `json:"drifted,omitempty"`
 	Tampered []string `json:"tampered,omitempty"`
-	Summary  string   `json:"summary"` // the failing checks, for a hook to quote
+	// Drafts are the workspace files nobody approved yet; DraftFailed counts
+	// the failing checks of the requirements they hold.
+	Drafts      []string `json:"drafts,omitempty"`
+	DraftFailed int      `json:"draft_failed,omitempty"`
+	Summary     string   `json:"summary"` // the failing checks, for a hook to quote
 }

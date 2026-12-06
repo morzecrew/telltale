@@ -16,8 +16,10 @@ What you have:
 - The repository as the session left it. `git diff` against the branch's base
   (`git merge-base HEAD origin/HEAD`, else `main`) shows the change; untracked
   files count too.
-- `.telltale/intent/*.md`, the requirements the user pinned. They are the
-  specification; the rest of the repository is the author's work.
+- `.telltale/intent/*.yaml`, the requirements the user approved. They are the
+  specification; the rest of the repository is the author's work. A file new
+  on this branch that `telltale status` lists as a draft is the author's
+  proposal, not yet the user's.
 - `telltale verify --json`, which runs the scenarios and judges the checks.
   Run it yourself; do not trust a report you did not produce.
 

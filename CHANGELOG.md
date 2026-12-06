@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale lock` pins `.telltale/` on the current branch by digest, `unlock` removes the pin, and `status` shows it with the last run on the working tree. On a pinned branch, `verify` fails when a pinned file changed, and `accept` refuses unless only baselines changed.
 
+- Requirements merged into the remote's default branch stay approved on every branch cut from it, with no lock. `TELLTALE_BASE` names the base commit where there is no remote.
+
+- New requirement and scenario files are drafts until a person locks them: the session may write them, and the Stop hook lets it stop when only drafts fail and asks the person to review them.
+
 - `TELLTALE_PIN_DIR` keeps a repository's pins outside its git directory, for a sandbox that mounts the git directory read-only.
 
 - `TELLTALE_BRANCH` names the branch a detached HEAD pins under, for a CI job or a sandbox that checks out a commit.

@@ -28,7 +28,7 @@ format is the workspace adapter's: it decodes YAML into requirements.
 | `Runner` | runs one scenario, returns its output and exit | `shell`: bash in the repository root, its own process group, a timeout | a devcontainer, a docker run |
 | `Decoder` | turns output into log records | `jsonl`: one JSON object per line | logfmt, OTLP |
 | `Workspace` | reads intent, scenarios and ignore rules; reads and writes baselines; digests its files | `workspace.FS` on `.telltale/` | none planned |
-| `State` | keeps a branch's pin, names the working tree's content, records each full verify run | `gitstate.Git`: pins in the git directory, run records in `.telltale/cache/` | none planned |
+| `State` | keeps a branch's pin, reads the workspace files on the base the branch was cut from, names the working tree's content, records each full verify run | `gitstate.Git`: pins in the git directory, base files from git, run records in `.telltale/cache/` | none planned |
 
 ## Harnesses
 
@@ -42,9 +42,16 @@ Claude Code is the first harness (`internal/harness/claudecode`,
 
 | Hook | Event | Does |
 |---|---|---|
-| guard | PreToolUse on Edit, Write, MultiEdit, NotebookEdit, Bash | denies writes into a pinned `.telltale/` and into the git directory's telltale state, and `telltale lock`, `unlock` or `accept` from the session |
-| stop | Stop | sends the session back while a pinned file changed or the working tree has no passing run, at most three times in a row and once per working tree; on the first green run, asks for the critic |
+| guard | PreToolUse on Edit, Write, MultiEdit, NotebookEdit, Bash | denies writes to approved files, to new files outside `intent/` and `scenarios/`, and into the git directory's telltale state, and `telltale lock`, `unlock` or `accept` from the session |
+| stop | Stop | sends the session back while an approved file changed or the working tree has no passing run, unless only drafts fail, at most three times in a row and once per working tree; on the first green run, asks for the critic |
 | subagent-stop | SubagentStop | remembers that the critic ran |
+
+What is approved is `core.Approved`: the branch's pin when a person locked
+one, a snapshot of the whole workspace; else the workspace files on the base,
+approved when they were merged. A new file under `intent/` or `scenarios/` is
+a draft: it changes nothing approved, so the session may write it, and the
+Stop hook does not hold the session on its failures. A new file anywhere else
+changes how approved checks are judged, so it counts as a change.
 
 A pin is a person's act, written outside any sandbox, so it lives in the git
 directory, shared by every worktree. A run record is written by `telltale

@@ -12,6 +12,9 @@
 //
 //	<Cache>/runs/<tree>.json
 //	<Cache>/sessions/<id>.json
+//
+// The workspace files on the base a branch was cut from were approved when
+// they were merged; they are read from git, never written.
 package gitstate
 
 import (
@@ -43,6 +46,11 @@ type Git struct {
 	// sandbox or a CI job that checks out a commit rather than a branch. A
 	// checked-out branch is never renamed by it.
 	Detached string
+	// Workspace is the workspace directory relative to Root.
+	Workspace string
+	// BaseRef, when set, names the base commit instead of the merge base with
+	// the remote's default branch: for a checkout with no remote.
+	BaseRef string
 }
 
 // TopLevel is the top level of the git repository dir is in.
@@ -51,6 +59,11 @@ func TopLevel(dir string) (string, error) {
 }
 
 func (g Git) git(stdin string, args ...string) (string, error) {
+	out, err := g.gitBytes(stdin, args...)
+	return strings.TrimRight(string(out), "\n"), err
+}
+
+func (g Git) gitBytes(stdin string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = g.Root
 	// Reading state must not take the index lock a concurrent git holds.
@@ -59,9 +72,9 @@ func (g Git) git(stdin string, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+		return nil, fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
 	}
-	return strings.TrimRight(out.String(), "\n"), nil
+	return out.Bytes(), nil
 }
 
 // Dir is where pins live. A session's file tools have no business there.
@@ -126,6 +139,9 @@ func (g Git) SavePin(pin core.Pin) error {
 	path, err := g.pinPath()
 	if err != nil {
 		return err
+	}
+	if pin.Branch == "" {
+		pin.Branch, _ = g.Branch()
 	}
 	return writeJSON(path, pin)
 }
@@ -298,4 +314,103 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// Base is the commit the branch was cut from: BaseRef when set, else the merge
+// base of HEAD with the remote's default branch. A local branch is never the
+// base, since a session can commit to one. Empty when there is none.
+func (g Git) Base() (string, error) {
+	if g.BaseRef != "" {
+		return g.git("", "rev-parse", "--verify", "-q", g.BaseRef+"^{commit}")
+	}
+	remote := g.defaultRemote()
+	if remote == "" {
+		return "", nil
+	}
+	base, err := g.git("", "merge-base", "HEAD", remote)
+	if err != nil {
+		return "", nil // no HEAD yet, or no history in common
+	}
+	return base, nil
+}
+
+func (g Git) defaultRemote() string {
+	if ref, err := g.git("", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"); err == nil && ref != "" {
+		return ref
+	}
+	for _, ref := range []string{"origin/main", "origin/master"} {
+		if _, err := g.git("", "rev-parse", "--verify", "-q", "refs/remotes/"+ref); err == nil {
+			return ref
+		}
+	}
+	return ""
+}
+
+func (g Git) workspace() string {
+	if g.Workspace == "" {
+		return ".telltale"
+	}
+	return g.Workspace
+}
+
+// BaseFiles returns the base commit and a sha256 for every workspace file on
+// it, the cache excepted, keyed like the workspace's own digests.
+func (g Git) BaseFiles() (string, map[string]string, bool, error) {
+	base, err := g.Base()
+	if err != nil || base == "" {
+		return "", nil, false, err
+	}
+	prefix := filepath.ToSlash(g.workspace()) + "/"
+	list, err := g.gitBytes("", "ls-tree", "-r", "-z", "--full-tree", base, prefix)
+	if err != nil {
+		return "", nil, false, err
+	}
+	var paths, objects []string
+	for _, entry := range strings.Split(string(list), "\x00") {
+		meta, path, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 || fields[1] != "blob" {
+			continue
+		}
+		rel := strings.TrimPrefix(path, prefix)
+		if strings.HasPrefix(rel, "cache/") {
+			continue
+		}
+		paths, objects = append(paths, rel), append(objects, fields[2])
+	}
+	if len(paths) == 0 {
+		return base, nil, false, nil
+	}
+	raw, err := g.gitBytes(strings.Join(objects, "\n")+"\n", "cat-file", "--batch")
+	if err != nil {
+		return "", nil, false, err
+	}
+	files := map[string]string{}
+	for i, path := range paths {
+		// Each object is `<oid> blob <size>\n<content>\n`.
+		header, rest, ok := bytes.Cut(raw, []byte("\n"))
+		fields := strings.Fields(string(header))
+		if !ok || len(fields) != 3 || fields[0] != objects[i] {
+			return "", nil, false, fmt.Errorf("git cat-file: unexpected header %q", header)
+		}
+		var size int
+		if _, err := fmt.Sscan(fields[2], &size); err != nil || size+1 > len(rest) {
+			return "", nil, false, fmt.Errorf("git cat-file: bad size in %q", header)
+		}
+		sum := sha256.Sum256(rest[:size])
+		files[path] = hex.EncodeToString(sum[:])
+		raw = rest[size+1:]
+	}
+	return base, files, true, nil
+}
+
+// Pristine reports whether the working tree is the base itself: HEAD is base,
+// and nothing is modified or untracked.
+func (g Git) Pristine(base string) (bool, error) {
+	head, err := g.git("", "rev-parse", "HEAD")
+	if err != nil || head != base {
+		return false, err
+	}
+	status, err := g.git("", "status", "--porcelain", "--untracked-files=all")
+	return status == "", err
 }

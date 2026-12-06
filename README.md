@@ -133,26 +133,36 @@ go install github.com/morzecrew/telltale/cmd/telltale@latest
 /plugin install telltale --marketplace morzecrew/telltale
 ```
 
-A branch you never pin behaves as if the plugin were not there. On one you
-pin:
+Requirements are approved in two ways: you lock them on a branch, or they are
+merged. A repository where nothing is approved behaves as if the plugin were
+not there. Otherwise:
 
 1. `/telltale:pin` writes the change's intent and scenarios before any code,
-   runs `telltale verify` to show the new checks fail, and stops for you.
+   in new files beside the approved ones, runs `telltale verify` to show the
+   new checks fail, and stops for you.
 2. You review them and run `telltale lock` in your own terminal. It records a
-   digest of every file in `.telltale/` for this branch.
-3. While the branch is pinned, the session cannot edit `.telltale/` or run
-   `telltale lock`, `unlock` or `accept`.
+   digest of every file in `.telltale/` for this branch. Once merged, the
+   files stay approved on every branch cut afterwards, with no lock: the base
+   a branch was cut from approves what it carries.
+3. The session cannot edit an approved file, add an ignore file or a
+   baseline, or run `telltale lock`, `unlock` or `accept`. It can add
+   requirement and scenario files: drafts, until you lock them.
 4. When the session tries to finish, the Stop hook sends it back while the
-   working tree has no passing `telltale verify` run, or while a pinned file
-   changed. It sends it back at most three times in a row, and not twice for
-   the same working tree: a session that stops again without changing a file
-   has an answer the hook cannot give, often that a pinned check is wrong. It
-   lets it stop and tells you.
+   working tree has no passing `telltale verify` run, or while an approved
+   file changed. When only drafts fail, it lets the session stop and asks you
+   to review them. It sends the session back at most three times in a row,
+   and not twice for the same working tree: a session that stops again
+   without changing a file has an answer the hook cannot give, often that a
+   check is wrong. A session that changed nothing is never held.
 5. On the first green run, it asks the session to run the `telltale:critic`
    subagent, which runs its own probes and judges each requirement.
 
-`telltale status` shows the pin and the last run on the working tree;
-`telltale unlock` removes the pin. Pins live in the git directory; where
+`telltale status` shows what is approved and how, what changed, the drafts,
+and the last run on the working tree; `telltale unlock` removes the pin. The
+base is the merge base of HEAD with the remote's default branch
+(`origin/HEAD`, else `origin/main` or `origin/master`); a local commit
+approves nothing, since a session can make one. Without a remote,
+`TELLTALE_BASE` names the base commit. Pins live in the git directory; where
 telltale cannot write it, as in a sandbox that mounts it read-only,
 `TELLTALE_PIN_DIR` names a directory for this repository's pins instead.
 A pin belongs to the checked-out branch, so a detached HEAD cannot be pinned;
@@ -166,8 +176,11 @@ verify records the result against the working tree's content in
 
 Limits: the guard sees tool calls, so a shell command can still write to
 `.telltale/`; the Stop hook catches that by digest. A session that forges a
-run record by hand is not caught. telltale keeps an honest session on track;
-it is not a jail.
+run record by hand, runs `lock` under another name for the binary, or deletes
+the remote branch the base is read from is not caught. telltale keeps an
+honest session on track; it is not a jail. A clone without the remote's
+default branch, as a shallow CI checkout usually is, has no base, so nothing
+merged is enforced there unless `TELLTALE_BASE` names it.
 
 ## Status
 

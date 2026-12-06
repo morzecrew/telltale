@@ -30,7 +30,9 @@ the session working until they pass. You write no product code in this skill.
 ## 2. Write the intent
 
 One file per change: `.telltale/intent/NNNN-short-slug.yaml`, the next free
-number. Ids are `R-1`, `R-2` within the file; reports call them `0003/R-1`. Each requirement is one sentence a user would recognise, with its
+number. The files already in `.telltale/` are approved, merged or locked:
+leave them as they are, and if one is wrong for this change, say so when you
+hand over. Ids are `R-1`, `R-2` within the file; reports call them `0003/R-1`. Each requirement is one sentence a user would recognise, with its
 checks under `expect` and `absent`; `context` is optional prose for people.
 
 ```yaml

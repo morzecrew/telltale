@@ -7,6 +7,7 @@ import (
 
 	"github.com/morzecrew/telltale/internal/adapters/gitstate"
 	"github.com/morzecrew/telltale/internal/adapters/workspace"
+	"github.com/morzecrew/telltale/internal/core"
 	"github.com/morzecrew/telltale/internal/harness/claudecode"
 )
 
@@ -60,8 +61,8 @@ func claudeStop(cwd string, raw []byte) claudecode.StopOutput {
 	if err != nil {
 		return failed(err)
 	}
-	if !repo.Pinned {
-		return claudecode.StopOutput{} // nothing pinned: write no state either
+	if repo.Approved == "" {
+		return claudecode.StopOutput{} // nothing to enforce: write no state either
 	}
 	var s claudecode.Session
 	if _, err := git.LoadSession(in.SessionID, &s); err != nil {
@@ -74,11 +75,18 @@ func claudeStop(cwd string, raw []byte) claudecode.StopOutput {
 	return out
 }
 
+// claudeRepo is what the Stop hook judges. A tree that is its base unchanged
+// owes nothing: a session that only read code is not asked to verify.
 func claudeRepo(root string, git gitstate.Git) (claudecode.Repo, error) {
 	var repo claudecode.Repo
-	pin, pinned, err := git.Pin()
-	if err != nil || !pinned {
+	a, ok, err := core.Approved(git)
+	if err != nil || !ok {
 		return repo, err
+	}
+	if a.By == core.ApprovedByBase {
+		if pristine, err := git.Pristine(a.Ref); err != nil || pristine {
+			return repo, err
+		}
 	}
 	digests, err := workspace.FS{Root: root}.Digests()
 	if err != nil {
@@ -92,7 +100,8 @@ func claudeRepo(root string, git gitstate.Git) (claudecode.Repo, error) {
 	if err != nil {
 		return repo, err
 	}
-	return claudecode.Repo{Pinned: true, Tampered: pin.Changed(digests), Tree: tree, Record: rec, Ran: ran}, nil
+	return claudecode.Repo{Approved: a.By, Tampered: a.Changed(digests), Drafts: a.Drafts(digests),
+		Tree: tree, Record: rec, Ran: ran}, nil
 }
 
 // claudeGuard fails open: a call it cannot judge goes ahead, and the Stop
@@ -110,11 +119,16 @@ func claudeGuard(cwd string, raw []byte) *claudecode.GuardOutput {
 	}
 	root, git, inGit := locate(in.Cwd)
 	if !inGit {
-		return claudecode.Guard(in, root, "", false)
+		return claudecode.Guard(in, root, "", nil)
 	}
 	dir, _ := git.Dir()
-	_, pinned, _ := git.Pin()
-	return claudecode.Guard(in, root, dir, pinned)
+	// Resolved only for an edit inside the workspace: reading the base costs
+	// a few git calls, and this hook runs on every Bash call too.
+	protects := func(rel string) bool {
+		a, ok, err := core.Approved(git)
+		return err == nil && ok && a.Protects(rel)
+	}
+	return claudecode.Guard(in, root, dir, protects)
 }
 
 func claudeSubagentStop(cwd string, raw []byte) {
@@ -129,7 +143,7 @@ func claudeSubagentStop(cwd string, raw []byte) {
 	if !inGit {
 		return
 	}
-	if _, pinned, err := git.Pin(); err != nil || !pinned {
+	if _, ok, err := core.Approved(git); err != nil || !ok {
 		return
 	}
 	var s claudecode.Session
