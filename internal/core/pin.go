@@ -9,7 +9,8 @@ import (
 // a digest for every file under the workspace directory, for one branch.
 type Pin struct {
 	Branch string            `json:"branch"`
-	Files  map[string]string `json:"files"` // workspace-relative path → sha256
+	Files  map[string]string `json:"files"`           // workspace-relative path → sha256
+	Cites  map[string]string `json:"cites,omitempty"` // citation → SectionDigest of what it cited
 }
 
 // Approval is what a person approved, and how: a pin they locked on this
@@ -19,6 +20,9 @@ type Approval struct {
 	By    string            // ApprovedByPin or ApprovedByBase
 	Ref   string            // the pinned branch, or the base commit
 	Files map[string]string // workspace-relative path → sha256
+	// Cites holds, for a pin, what each citation's section read when it was
+	// locked; for the base, the base itself holds the sections.
+	Cites map[string]string
 }
 
 const (
@@ -45,7 +49,7 @@ func Approved(st State) (Approval, bool, error) {
 		return Approval{}, false, err
 	}
 	if pinned {
-		return Approval{By: ApprovedByPin, Ref: pin.Branch, Files: pin.Files}, true, nil
+		return Approval{By: ApprovedByPin, Ref: pin.Branch, Files: pin.Files, Cites: pin.Cites}, true, nil
 	}
 	ref, files, ok, err := st.BaseFiles()
 	if err != nil || !ok {

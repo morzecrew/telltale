@@ -29,6 +29,7 @@ requirements, each with an id, a sentence, and its checks under `expect` and
 title: Refuse reservations over stock
 context: |
   Orders over stock used to reserve anyway and oversell.
+cites: docs/design/orders.md#stock-limits
 requirements:
   - id: R-1
     text: Over-stock reservation is refused.
@@ -42,6 +43,17 @@ requirements:
     absent:
       - reserve-over → order.reserved
 ```
+
+`cites` names the decision the requirements come from: a path from the
+repository root and an optional anchor, which is a Markdown heading's slug or
+the `id` of a YAML entry, such as a decision row. Written beside the title it
+covers every requirement; written on one requirement it covers that one. The
+report lists each cited section with the grade it gives, read from a
+`grade: LOCKED`, `ASSUMED` or `OPEN` label in it, and marks a citation stale
+when the section changed since its requirement was approved: on the base, or
+when it was locked. A stale citation fails nothing; the Stop hook tells the
+user, who decides whether the requirement still holds. `telltale lock` refuses
+a citation that names nothing.
 
 Decoding is strict, because a requirement that drops without an error is a
 check that never runs. These stop the run with the file and line: an unknown

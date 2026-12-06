@@ -167,3 +167,12 @@ func TestStopLetsDraftsWaitForTheUser(t *testing.T) {
 		t.Fatalf("an approved check fails too: %+v", out)
 	}
 }
+
+func TestGreenStopNamesStaleCitations(t *testing.T) {
+	repo := Repo{Approved: core.ApprovedByBase, Tree: "t1", Ran: true,
+		Record: core.RunRecord{Exit: 0, Checks: 2, Stale: []string{"0001/R-1 (docs/d.md#a: changed since approved)"}}}
+	out, _ := Stop(repo, Session{CriticRan: true}, false)
+	if out.Decision != "" || !strings.Contains(out.SystemMessage, "no longer match what was approved for 0001/R-1 (docs/d.md#a: changed since approved)") {
+		t.Fatalf("out %+v", out)
+	}
+}

@@ -269,3 +269,19 @@ func TestPristine(t *testing.T) {
 		t.Fatal("a tree off its base was pristine")
 	}
 }
+
+func TestFileAt(t *testing.T) {
+	root := repo(t)
+	g := state(root)
+	write(t, root, "docs/d.md", "then\n")
+	run(t, root, "add", ".")
+	run(t, root, "commit", "-q", "-m", "c")
+	head := strings.TrimSpace(run(t, root, "rev-parse", "HEAD"))
+	write(t, root, "docs/d.md", "now\n")
+	if raw, ok, err := g.FileAt(head, "docs/d.md"); !ok || err != nil || string(raw) != "then\n" {
+		t.Fatalf("file at head: %q %v %v", raw, ok, err)
+	}
+	if _, ok, err := g.FileAt(head, "docs/none.md"); ok || err != nil {
+		t.Fatalf("missing file: %v %v", ok, err)
+	}
+}

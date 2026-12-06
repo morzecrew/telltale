@@ -16,9 +16,14 @@ type fakeWorkspace struct {
 	scenarios []Scenario
 	baselines map[string][]string
 	digests   map[string]string
+	repo      map[string]string // repository files by path, for citations
 }
 
 func (w *fakeWorkspace) Digests() (map[string]string, error) { return maps.Clone(w.digests), nil }
+func (w *fakeWorkspace) RepoFile(path string) ([]byte, bool, error) {
+	s, ok := w.repo[path]
+	return []byte(s), ok, nil
+}
 
 func (w *fakeWorkspace) Requirements() ([]Requirement, error) { return w.reqs, nil }
 func (w *fakeWorkspace) Scenarios() ([]Scenario, error)       { return w.scenarios, nil }

@@ -86,3 +86,23 @@ func TestDigestsSkipTheCache(t *testing.T) {
 		t.Fatalf("digests %v", got)
 	}
 }
+
+func TestRepoFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "d.md"), []byte("# D\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := FS{Root: root}
+	if raw, ok, err := w.RepoFile("docs/d.md"); !ok || err != nil || string(raw) != "# D\n" {
+		t.Fatalf("read %q %v %v", raw, ok, err)
+	}
+	if _, ok, err := w.RepoFile("docs/none.md"); ok || err != nil {
+		t.Fatalf("missing file: %v %v", ok, err)
+	}
+	if _, _, err := w.RepoFile("../outside.md"); err == nil {
+		t.Fatal("read outside the repository")
+	}
+}

@@ -34,6 +34,8 @@ type Report struct {
 	Tampered    []string `json:"tampered,omitempty"` // approved files changed since the approval
 	Drafts      []string `json:"drafts,omitempty"`   // new files under intent/ and scenarios/
 	DraftFailed int      `json:"draft_failed,omitempty"`
+	// Cites lists each requirement that cites the decision it comes from.
+	Cites []Citation `json:"cites,omitempty"`
 }
 
 // ScenarioReport is one scenario's run, its checks and its drift.
@@ -96,6 +98,10 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 		return rep, err
 	}
 	draft := draftRequirements(reqs, rep.Drafts)
+	var approvedCites map[string]string
+	if rep.Cites, approvedCites, err = citations(d, reqs, approval, draft); err != nil {
+		return rep, err
+	}
 
 	for _, s := range scenarios {
 		if len(opt.Only) > 0 && !slices.Contains(opt.Only, s.Name) {
@@ -160,7 +166,7 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 		if err != nil {
 			return rep, err
 		}
-		if err := d.State.SavePin(Pin{Files: withBaselines(approval.Files, digests)}); err != nil {
+		if err := d.State.SavePin(Pin{Files: withBaselines(approval.Files, digests), Cites: approvedCites}); err != nil {
 			return rep, err
 		}
 	case !opt.Accept && len(opt.Only) == 0:
@@ -242,12 +248,22 @@ func record(st State, rep Report) error {
 	return st.SaveRecord(RunRecord{
 		Tree: tree, Exit: rep.ExitCode(), Checks: rep.Checks, Failed: rep.Failed,
 		Drifted: rep.Drifted, Tampered: rep.Tampered, Summary: Summary(rep),
-		Drafts: rep.Drafts, DraftFailed: rep.DraftFailed,
+		Drafts: rep.Drafts, DraftFailed: rep.DraftFailed, Stale: stale(rep.Cites),
 	})
 }
 
 // Summary is the report's failures in a few lines: what a hook hands back to
 // the session when it refuses to let it stop.
+func stale(cites []Citation) []string {
+	var out []string
+	for _, c := range cites {
+		if c.Stale != "" {
+			out = append(out, fmt.Sprintf("%s (%s: %s)", c.Requirement, c.Cites, c.Stale))
+		}
+	}
+	return out
+}
+
 func Summary(rep Report) string {
 	var b strings.Builder
 	if len(rep.Tampered) > 0 {
@@ -270,6 +286,11 @@ func Summary(rep Report) string {
 	}
 	if len(rep.Drifted) > 0 {
 		fmt.Fprintf(&b, "trace drift in: %s\n", strings.Join(rep.Drifted, ", "))
+	}
+	for _, c := range rep.Cites {
+		if c.Stale != "" {
+			fmt.Fprintf(&b, "%s cites %s: %s\n", c.Requirement, c.Cites, c.Stale)
+		}
 	}
 	fmt.Fprintf(&b, "%d/%d checks pass", rep.Checks-rep.Failed, rep.Checks)
 	return b.String()

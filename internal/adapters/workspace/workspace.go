@@ -104,6 +104,17 @@ func (w FS) WriteBaseline(scenario string, lines []string) error {
 	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }
 
+func (w FS) RepoFile(path string) ([]byte, bool, error) {
+	if !filepath.IsLocal(filepath.FromSlash(path)) {
+		return nil, false, fmt.Errorf("%s: not a path inside the repository", path)
+	}
+	raw, err := os.ReadFile(filepath.Join(w.Root, filepath.FromSlash(path)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	return raw, err == nil, err
+}
+
 func (w FS) rel(path string) string {
 	if r, err := filepath.Rel(w.Root, path); err == nil {
 		return r

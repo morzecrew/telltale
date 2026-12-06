@@ -406,6 +406,16 @@ func (g Git) BaseFiles() (string, map[string]string, bool, error) {
 
 // Pristine reports whether the working tree is the base itself: HEAD is base,
 // and nothing is modified or untracked.
+// FileAt reads a repository file as the commit ref holds it.
+func (g Git) FileAt(ref, path string) ([]byte, bool, error) {
+	object := ref + ":" + filepath.ToSlash(path)
+	if _, err := g.git("", "cat-file", "-e", object); err != nil {
+		return nil, false, nil // no such file on the commit
+	}
+	raw, err := g.gitBytes("", "cat-file", "blob", object)
+	return raw, err == nil, err
+}
+
 func (g Git) Pristine(base string) (bool, error) {
 	head, err := g.git("", "rev-parse", "HEAD")
 	if err != nil || head != base {

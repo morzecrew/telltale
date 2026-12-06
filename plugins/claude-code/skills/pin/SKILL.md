@@ -34,11 +34,18 @@ number. The files already in `.telltale/` are approved, merged or locked:
 leave them as they are, and if one is wrong for this change, say so when you
 hand over. Ids are `R-1`, `R-2` within the file; reports call them `0003/R-1`. Each requirement is one sentence a user would recognise, with its
 checks under `expect` and `absent`; `context` is optional prose for people.
+When the change comes from a written decision, a design document, a decision
+record or a spec, `cites` names it, `path#anchor` from the repository root;
+the anchor is a Markdown heading's slug or a YAML entry's `id`. Cite the
+section the requirements come from, so a reviewer reads them against it and
+telltale can say when it changes. Put it on a requirement when the file's
+requirements come from different sections.
 
 ```yaml
 title: Dry run changes nothing
 context: |
   Why the change, in a few lines. Nothing reads this but people.
+cites: docs/design.md#dry-run
 requirements:
   - id: R-1
     text: A dry run plans every step and runs none.

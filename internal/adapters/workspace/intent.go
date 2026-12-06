@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -18,9 +19,11 @@ import (
 //	title: Refuse reservations over stock
 //	context: |
 //	  Prose for people; nothing reads it.
+//	cites: docs/design/orders.md#stock-limits
 //	requirements:
 //	  - id: R-1
 //	    text: Over-stock reservation is refused.
+//	    cites: .torve/specs/S-0003/decisions.yaml#D-1
 //	    expect:
 //	      - reserve-over → order.reserve.refused{reason=stock}
 //	    absent:
@@ -30,18 +33,24 @@ import (
 // file's number, `0012/R-1`: two changes each have an R-1, and a report or a
 // drift line must say which.
 //
+// `cites` names the decision a requirement comes from: a path from the
+// repository root and an optional anchor, a Markdown heading's slug or a YAML
+// entry's id. Written beside the title, it is every requirement's default.
+//
 // Decoding is strict, because a requirement that drops without an error is
 // a check that never runs: an unknown key, a malformed check, a duplicate id,
 // a requirement with no checks and a trailing comment are all errors.
 type intentDoc struct {
 	Title        string           `yaml:"title"`
 	Context      string           `yaml:"context"`
+	Cites        string           `yaml:"cites"`
 	Requirements []requirementDoc `yaml:"requirements"`
 }
 
 type requirementDoc struct {
 	ID     string `yaml:"id"`
 	Text   string `yaml:"text"`
+	Cites  string `yaml:"cites"`
 	Expect checks `yaml:"expect"`
 	Absent checks `yaml:"absent"`
 }
@@ -150,6 +159,9 @@ func decodeIntent(raw []byte, source, number string) ([]core.Requirement, error)
 	if len(doc.Requirements) == 0 {
 		return fail("no requirements")
 	}
+	if err := checkCite(doc.Cites); err != nil {
+		return fail("%v", err)
+	}
 	seen := map[string]bool{}
 	var reqs []core.Requirement
 	for i, r := range doc.Requirements {
@@ -163,8 +175,14 @@ func decodeIntent(raw []byte, source, number string) ([]core.Requirement, error)
 		case len(r.Expect)+len(r.Absent) == 0:
 			return fail("%s: no checks; add expect or absent", r.ID)
 		}
+		if err := checkCite(r.Cites); err != nil {
+			return fail("%s: %v", r.ID, err)
+		}
 		seen[r.ID] = true
-		req := core.Requirement{ID: number + "/" + r.ID, Text: strings.TrimSpace(r.Text), Source: source}
+		req := core.Requirement{ID: number + "/" + r.ID, Text: strings.TrimSpace(r.Text), Source: source, Cites: r.Cites}
+		if req.Cites == "" {
+			req.Cites = doc.Cites
+		}
 		for _, group := range []struct {
 			absent bool
 			nodes  checks
@@ -181,6 +199,15 @@ func decodeIntent(raw []byte, source, number string) ([]core.Requirement, error)
 		reqs = append(reqs, req)
 	}
 	return reqs, nil
+}
+
+// checkCite refuses a citation that is not a path inside the repository.
+func checkCite(cite string) error {
+	file, _ := core.SplitCite(cite)
+	if cite != "" && (strings.ContainsAny(cite, " \t") || !filepath.IsLocal(filepath.FromSlash(file))) {
+		return fmt.Errorf("cites %q: write a path from the repository root, then #anchor if it names one section", cite)
+	}
+	return nil
 }
 
 // trailingComment returns the line of the first comment written after a
