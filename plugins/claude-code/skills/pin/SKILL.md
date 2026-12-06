@@ -74,6 +74,12 @@ Rules that make a check worth having:
    are normalized away; do not condition on them.
 4. **Every trace ends with `scenario.exit{code=N}`.** Check it when the exit
    code is part of the behaviour.
+5. **Take every expected value from a source.** The document's own words,
+   the code that produces the value today, or the installed program printing
+   it. A spelling, a case, a type name or a format written from memory is the
+   commonest reason a locked check turns out wrong: the user has to unlock,
+   and you write the check twice. When a value depends on a library or the
+   database underneath, run it once and copy what it prints.
 
 ## 3. Write the scenarios
 
