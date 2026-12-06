@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -27,8 +28,12 @@ type Report struct {
 	Checks    int              `json:"checks"`
 	Failed    int              `json:"failed"`
 	Drifted   []string         `json:"drifted,omitempty"`
-	Pinned    bool             `json:"pinned"`
-	Tampered  []string         `json:"tampered,omitempty"` // pinned files changed since the pin
+	// Approved says how the workspace was approved: ApprovedByPin,
+	// ApprovedByBase, or empty when nothing is.
+	Approved    string   `json:"approved,omitempty"`
+	Tampered    []string `json:"tampered,omitempty"` // approved files changed since the approval
+	Drafts      []string `json:"drafts,omitempty"`   // new files under intent/ and scenarios/
+	DraftFailed int      `json:"draft_failed,omitempty"`
 }
 
 // ScenarioReport is one scenario's run, its checks and its drift.
@@ -49,6 +54,7 @@ type CheckResult struct {
 	Text        string   `json:"text"`
 	Check       string   `json:"check"`
 	Pass        bool     `json:"pass"`
+	Draft       bool     `json:"draft,omitempty"` // the requirement is in a draft file
 	Evidence    []string `json:"evidence,omitempty"`
 }
 
@@ -85,10 +91,11 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
-	pin, err := checkPin(d, opt, &rep)
+	approval, err := checkApproval(d, opt, &rep)
 	if err != nil {
 		return rep, err
 	}
+	draft := draftRequirements(reqs, rep.Drafts)
 
 	for _, s := range scenarios {
 		if len(opt.Only) > 0 && !slices.Contains(opt.Only, s.Name) {
@@ -104,10 +111,14 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 
 		sr := ScenarioReport{Name: s.Name, Seconds: run.Took.Seconds(), Exit: run.Exit, Events: len(events)}
 		sr.Results = judge(s.Name, reqs, events)
-		for _, r := range sr.Results {
+		for i, r := range sr.Results {
+			sr.Results[i].Draft = draft[r.Requirement]
 			rep.Checks++
 			if !r.Pass {
 				rep.Failed++
+				if draft[r.Requirement] {
+					rep.DraftFailed++
+				}
 			}
 		}
 		sr.Uncited = uncited(s.Name, reqs, events)
@@ -142,13 +153,14 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 
 	switch {
 	case d.State == nil:
-	case opt.Accept && rep.Pinned:
-		// Accepting is the person's act: the new baselines join the pin.
+	case opt.Accept && rep.Approved != "":
+		// Accepting is the person's act: the new baselines join what they
+		// approved, as a pin on this branch. Drafts stay drafts.
 		digests, err := d.Workspace.Digests()
 		if err != nil {
 			return rep, err
 		}
-		if err := d.State.SavePin(Pin{Branch: pin.Branch, Files: digests}); err != nil {
+		if err := d.State.SavePin(Pin{Files: withBaselines(approval.Files, digests)}); err != nil {
 			return rep, err
 		}
 	case !opt.Accept && len(opt.Only) == 0:
@@ -160,26 +172,28 @@ func Verify(ctx context.Context, d Deps, opt Options) (Report, error) {
 	return rep, nil
 }
 
-// checkPin compares the workspace with the branch's pin. Accepting over a pin
-// refuses when anything but a baseline changed: that change needs a person's
-// review and a new lock, not a side effect of accepting traces.
-func checkPin(d Deps, opt Options, rep *Report) (Pin, error) {
+// checkApproval compares the workspace with what a person approved.
+// Accepting over an approval refuses when anything but a baseline changed:
+// that change needs a person's review and a lock, not a side effect of
+// accepting traces.
+func checkApproval(d Deps, opt Options, rep *Report) (Approval, error) {
 	if d.State == nil {
-		return Pin{}, nil
+		return Approval{}, nil
 	}
-	pin, ok, err := d.State.Pin()
+	a, ok, err := Approved(d.State)
 	if err != nil || !ok {
-		return pin, err
+		return a, err
 	}
-	rep.Pinned = true
+	rep.Approved = a.By
 	digests, err := d.Workspace.Digests()
 	if err != nil {
-		return pin, err
+		return a, err
 	}
-	changed := pin.Changed(digests)
+	changed := a.Changed(digests)
+	rep.Drafts = a.Drafts(digests)
 	if !opt.Accept {
 		rep.Tampered = changed
-		return pin, nil
+		return a, nil
 	}
 	var beyond []string
 	for _, path := range changed {
@@ -188,9 +202,36 @@ func checkPin(d Deps, opt Options, rep *Report) (Pin, error) {
 		}
 	}
 	if len(beyond) > 0 {
-		return pin, fmt.Errorf("pinned files changed since the lock: %s; review them, then run `telltale lock` again before accepting", strings.Join(beyond, ", "))
+		return a, fmt.Errorf("approved files changed: %s; review them, then run `telltale lock` before accepting", strings.Join(beyond, ", "))
 	}
-	return pin, nil
+	return a, nil
+}
+
+// withBaselines is approved with every baseline replaced by the current one.
+func withBaselines(approved, current map[string]string) map[string]string {
+	out := map[string]string{}
+	for path, sum := range approved {
+		if !strings.HasPrefix(path, "traces/") {
+			out[path] = sum
+		}
+	}
+	for path, sum := range current {
+		if strings.HasPrefix(path, "traces/") {
+			out[path] = sum
+		}
+	}
+	return out
+}
+
+// draftRequirements are the ids of the requirements written in draft files.
+func draftRequirements(reqs []Requirement, drafts []string) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range reqs {
+		if slices.ContainsFunc(drafts, func(d string) bool { return strings.HasSuffix(filepath.ToSlash(r.Source), "/"+d) }) {
+			out[r.ID] = true
+		}
+	}
+	return out
 }
 
 func record(st State, rep Report) error {
@@ -201,6 +242,7 @@ func record(st State, rep Report) error {
 	return st.SaveRecord(RunRecord{
 		Tree: tree, Exit: rep.ExitCode(), Checks: rep.Checks, Failed: rep.Failed,
 		Drifted: rep.Drifted, Tampered: rep.Tampered, Summary: Summary(rep),
+		Drafts: rep.Drafts, DraftFailed: rep.DraftFailed,
 	})
 }
 
@@ -209,14 +251,18 @@ func record(st State, rep Report) error {
 func Summary(rep Report) string {
 	var b strings.Builder
 	if len(rep.Tampered) > 0 {
-		fmt.Fprintf(&b, "pinned files changed since the lock: %s\n", strings.Join(rep.Tampered, ", "))
+		fmt.Fprintf(&b, "approved files changed: %s\n", strings.Join(rep.Tampered, ", "))
 	}
 	for _, s := range rep.Scenarios {
 		for _, r := range s.Results {
 			if r.Pass {
 				continue
 			}
-			fmt.Fprintf(&b, "%s FAIL %s — %s\n", r.Requirement, r.Check, r.Text)
+			draft := ""
+			if r.Draft {
+				draft = " (draft)"
+			}
+			fmt.Fprintf(&b, "%s FAIL%s %s — %s\n", r.Requirement, draft, r.Check, r.Text)
 			for _, e := range r.Evidence {
 				fmt.Fprintf(&b, "    trace: %s\n", e)
 			}

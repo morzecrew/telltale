@@ -1,9 +1,13 @@
 package gitstate
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/morzecrew/telltale/internal/core"
@@ -29,6 +33,9 @@ func run(t *testing.T, root string, args ...string) string {
 
 func write(t *testing.T, root, rel, body string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, rel), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -205,5 +212,60 @@ func TestPinDirReplacesTheGitDirectory(t *testing.T) {
 	}
 	if _, ok, _ := state(root).Pin(); ok {
 		t.Fatal("a pin under PinDir was read without it")
+	}
+}
+
+func TestBaseIsTheMergeBaseWithTheRemote(t *testing.T) {
+	root := repo(t)
+	g := state(root)
+	write(t, root, ".telltale/intent/0001-a.yaml", "approved\n")
+	write(t, root, ".telltale/cache/runs/x.json", "{}\n")
+	run(t, root, "add", "-f", ".")
+	run(t, root, "commit", "-q", "-m", "merged")
+	if base, err := g.Base(); err != nil || base != "" {
+		t.Fatalf("no remote yet, base %q err %v", base, err)
+	}
+	merged := strings.TrimSpace(run(t, root, "rev-parse", "HEAD"))
+	run(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+	run(t, root, "switch", "-q", "-c", "feat")
+	write(t, root, ".telltale/intent/0001-a.yaml", "edited on the branch\n")
+	run(t, root, "commit", "-qam", "a session's commit is no base")
+	if base, err := g.Base(); err != nil || base != merged {
+		t.Fatalf("base %q want %q err %v", base, merged, err)
+	}
+	ref, files, ok, err := g.BaseFiles()
+	if err != nil || !ok || ref != merged || len(files) != 1 {
+		t.Fatalf("ref %q files %v ok %v err %v", ref, files, ok, err)
+	}
+	run(t, root, "checkout", "-q", merged, "--", ".telltale/intent/0001-a.yaml")
+	digests := map[string]string{}
+	sum := sha256.Sum256([]byte("approved\n"))
+	digests["intent/0001-a.yaml"] = hex.EncodeToString(sum[:])
+	if !maps.Equal(files, digests) {
+		t.Fatalf("base files %v, want the workspace's own digests %v", files, digests)
+	}
+
+	g.BaseRef = "HEAD"
+	if base, _ := g.Base(); base == merged {
+		t.Fatal("BaseRef ignored")
+	}
+}
+
+func TestPristine(t *testing.T) {
+	root := repo(t)
+	g := state(root)
+	write(t, root, "f", "x")
+	run(t, root, "add", "f")
+	run(t, root, "commit", "-q", "-m", "c")
+	head := strings.TrimSpace(run(t, root, "rev-parse", "HEAD"))
+	if ok, err := g.Pristine(head); !ok || err != nil {
+		t.Fatalf("clean tree at its base: %v %v", ok, err)
+	}
+	write(t, root, "g", "untracked")
+	if ok, _ := g.Pristine(head); ok {
+		t.Fatal("an untracked file left the tree pristine")
+	}
+	if ok, _ := g.Pristine("0000000000000000000000000000000000000000"); ok {
+		t.Fatal("a tree off its base was pristine")
 	}
 }

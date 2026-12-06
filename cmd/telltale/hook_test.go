@@ -90,13 +90,13 @@ func TestClaudeCodeHooks(t *testing.T) {
 	if err := os.WriteFile(intent, []byte("title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := stop(t, root, false); !strings.Contains(out, "changed since the lock: intent/0001-greeting.yaml") {
+	if out := stop(t, root, false); !strings.Contains(out, "approved files changed: intent/0001-greeting.yaml") {
 		t.Fatalf("stop after tampering: %s", out)
 	}
 	if _, out := cli(t, root, nil, "status"); !strings.Contains(out, "main: pinned, 2 files") || !strings.Contains(out, "intent/0001-greeting.yaml") {
 		t.Fatalf("status: %s", out)
 	}
-	if code, out := cli(t, root, nil, "verify"); code != 1 || !strings.Contains(out, "pinned files changed since the lock") {
+	if code, out := cli(t, root, nil, "verify"); code != 1 || !strings.Contains(out, "approved files changed") {
 		t.Fatalf("verify after tampering: %d %s", code, out)
 	}
 
@@ -149,5 +149,64 @@ func TestBranchFromTheEnvironment(t *testing.T) {
 	}
 	if code, out := cli(t, root, nil, "status"); code != 0 || !strings.Contains(out, "sandbox: pinned") {
 		t.Fatalf("status: %d %s", code, out)
+	}
+}
+
+func TestMergedIntentStaysApproved(t *testing.T) {
+	root := fixture(t, `{"msg":"greet","who":"world"}`)
+	gitRepo(t, root)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	file := func(rel, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("update-ref", "refs/remotes/origin/main", "HEAD") // the fixture's intent is merged
+
+	if _, out := cli(t, root, nil, "status"); !strings.Contains(out, "main: not pinned; 2 files approved on the base") {
+		t.Fatalf("status: %s", out)
+	}
+	if out := stop(t, root, false); strings.TrimSpace(out) != "{}" {
+		t.Fatalf("a session that changed nothing was held: %s", out)
+	}
+
+	git("switch", "-q", "-c", "feat/farewell")
+	file("main.go", "package main\n")
+	if out := stop(t, root, false); !strings.Contains(out, "Run `telltale verify`") {
+		t.Fatalf("a changed tree was not asked to verify: %s", out)
+	}
+
+	guard := func(rel string) string {
+		_, out := cli(t, root, map[string]any{"cwd": root, "tool_name": "Write",
+			"tool_input": map[string]string{"file_path": filepath.Join(root, ".telltale", rel)}}, "hook", "claude-code", "guard")
+		return out
+	}
+	if !strings.Contains(guard("intent/0001-greeting.yaml"), "deny") || !strings.Contains(guard("ignore"), "deny") {
+		t.Fatal("an approved file or a new ignore file was writable")
+	}
+	if out := guard("intent/0002-farewell.yaml"); out != "" {
+		t.Fatalf("a new requirement file was refused: %s", out)
+	}
+
+	// A requirement for this change, written before its code: a draft.
+	file(".telltale/intent/0002-farewell.yaml", "title: Farewell\nrequirements:\n  - id: R-1\n    text: The app says goodbye.\n    expect: hello → farewell\n")
+	if code, out := cli(t, root, nil, "verify"); code != 1 || !strings.Contains(out, "0002/R-1") {
+		t.Fatalf("verify with a draft: %d %s", code, out)
+	}
+	if out := stop(t, root, true); strings.Contains(out, "block") || !strings.Contains(out, "draft requirements fail (intent/0002-farewell.yaml)") {
+		t.Fatalf("stop on a failing draft: %s", out)
+	}
+
+	file(".telltale/intent/0001-greeting.yaml", "title: Greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet\n")
+	if out := stop(t, root, false); !strings.Contains(out, `"decision":"block"`) || !strings.Contains(out, "approved files changed: intent/0001-greeting.yaml") {
+		t.Fatalf("stop after editing merged intent: %s", out)
 	}
 }

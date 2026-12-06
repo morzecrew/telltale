@@ -68,8 +68,9 @@ type StopOutput struct {
 
 // Repo is what the Stop hook knows about the repository when it decides.
 type Repo struct {
-	Pinned   bool
-	Tampered []string // pinned files that differ from the pin now
+	Approved string   // core.ApprovedByPin or core.ApprovedByBase; empty when nothing is enforced
+	Tampered []string // approved files that differ now
+	Drafts   []string // new requirement and scenario files nobody approved yet
 	Tree     string
 	Record   core.RunRecord
 	Ran      bool // a verify run is recorded for Tree
@@ -84,24 +85,24 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 	if !continuing {
 		s.Blocks, s.BlockedTree = 0, ""
 	}
-	if !repo.Pinned {
+	if repo.Approved == "" {
 		return StopOutput{}, s
 	}
 
 	var reason string
 	switch {
 	case len(repo.Tampered) > 0:
-		reason = "telltale: pinned files changed since the lock: " + strings.Join(repo.Tampered, ", ") + ". " +
-			"Only the user changes .telltale/. Restore these files from git; if the user changed them, " +
-			"they run `telltale lock` again."
+		reason = "telltale: approved files changed: " + strings.Join(repo.Tampered, ", ") + ". " +
+			"Only the user changes approved requirements, scenarios and baselines. Restore these files from git; " +
+			"if the user changed them, they run `telltale lock`."
 	case !repo.Ran:
 		reason = "telltale: the working tree changed since `telltale verify` last ran on it. " +
 			"Run `telltale verify` and make every check pass before you finish. " +
 			"If it cannot run, tell the user why instead of retrying."
-	case repo.Record.Exit == 1:
+	case repo.Record.Exit == 1 && !onlyDraftsFail(repo.Record):
 		reason = "telltale: `telltale verify` fails on this tree:\n" + repo.Record.Summary + "\n\n" +
-			"Fix the code, not the pinned files. If a requirement or a scenario is wrong, stop and ask the user: " +
-			"only they change .telltale/."
+			"Fix the code, not the approved files. If an approved requirement or scenario is wrong, stop and ask " +
+			"the user: only they change it."
 	}
 	if reason != "" {
 		switch {
@@ -113,8 +114,9 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 		case s.Blocks > 0 && repo.Tree == s.BlockedTree:
 			s.Blocks, s.BlockedTree = 0, ""
 			return StopOutput{SystemMessage: "telltale: the session stopped again without changing the working tree, " +
-				"with checks still not passing. Run `telltale verify` to see what fails; if a pinned requirement or " +
-				"scenario is wrong, `telltale unlock` lets the session fix it."}, s
+				"with checks still not passing. Run `telltale verify` to see what fails. If an approved requirement or " +
+				"scenario is wrong, correct it and run `telltale lock`; on a pinned branch, `telltale unlock` first " +
+				"lets the session correct it."}, s
 		}
 		s.Blocks++
 		s.BlockedTree = repo.Tree
@@ -122,6 +124,13 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 	}
 
 	s.Blocks, s.BlockedTree = 0, ""
+	if repo.Record.Exit == 1 {
+		// Only drafts fail (onlyDraftsFail): requirements written for this
+		// change, waiting for the user to approve them before the code exists.
+		return StopOutput{SystemMessage: fmt.Sprintf("telltale: every approved check passes; %d checks of draft "+
+			"requirements fail (%s). Review the drafts and run `telltale lock` to approve them.",
+			repo.Record.DraftFailed, strings.Join(repo.Drafts, ", "))}, s
+	}
 	if !s.CriticAsked && !s.CriticRan {
 		s.CriticAsked = true
 		return StopOutput{Decision: "block", Reason: "telltale: every check passes. Before you finish, run the " +
@@ -134,6 +143,12 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 			strings.Join(repo.Record.Drifted, ", "))
 	}
 	return StopOutput{SystemMessage: msg}, s
+}
+
+// onlyDraftsFail: every failing check belongs to a draft requirement, and no
+// approved file changed.
+func onlyDraftsFail(r core.RunRecord) bool {
+	return r.DraftFailed > 0 && r.Failed == r.DraftFailed && len(r.Tampered) == 0
 }
 
 // GuardOutput is the PreToolUse hook's JSON. A nil one means: no opinion.
@@ -160,7 +175,10 @@ var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, 
 
 // Guard decides on one tool call. root is the repository's top level, stateDir
 // the directory telltale keeps its uncommitted state in.
-func Guard(in ToolInput, root, stateDir string, pinned bool) *GuardOutput {
+//
+// protects reports whether a path relative to the workspace is approved; nil
+// means nothing is.
+func Guard(in ToolInput, root, stateDir string, protects func(rel string) bool) *GuardOutput {
 	if in.ToolName == "Bash" {
 		if m := personsVerbs.FindStringSubmatch(in.ToolInput.Command); m != nil {
 			return deny(fmt.Sprintf("telltale: `telltale %s` is the user's to run: it approves requirements or baselines. "+
@@ -185,9 +203,14 @@ func Guard(in ToolInput, root, stateDir string, pinned bool) *GuardOutput {
 	if stateDir != "" && within(path, stateDir) {
 		return deny("telltale: its state under the git directory is not for editing.")
 	}
-	if pinned && within(path, filepath.Join(root, ".telltale")) {
-		return deny("telltale: .telltale/ is pinned on this branch. Only the user changes requirements, scenarios " +
-			"and baselines: they run `telltale unlock`, edit, and `telltale lock`. If one looks wrong, stop and ask them.")
+	ws := filepath.Join(root, ".telltale")
+	if protects != nil && within(path, ws) {
+		rel, _ := filepath.Rel(ws, path)
+		if protects(filepath.ToSlash(rel)) {
+			return deny("telltale: .telltale/" + filepath.ToSlash(rel) + " is approved. Only the user changes approved " +
+				"requirements, scenarios and baselines; a new requirement goes in a new file under .telltale/intent/, " +
+				"with its scenarios in new files under .telltale/scenarios/. If an approved one looks wrong, stop and ask them.")
+		}
 	}
 	return nil
 }
