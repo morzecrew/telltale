@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -22,18 +23,37 @@ func TestStopBlocksWithoutARunOnThisTree(t *testing.T) {
 }
 
 func TestStopBlocksOnFailureThenGivesUp(t *testing.T) {
-	repo := Repo{Pinned: true, Tree: "t1", Ran: true, Record: core.RunRecord{Exit: 1, Summary: "R-2 FAIL expect: x → y"}}
+	repo := Repo{Pinned: true, Ran: true, Record: core.RunRecord{Exit: 1, Summary: "R-2 FAIL expect: x → y"}}
 	s := Session{}
 	for i := 1; i <= MaxBlocks; i++ {
 		var out StopOutput
+		repo.Tree = fmt.Sprintf("t%d", i) // the session changed something each time
 		out, s = Stop(repo, s, true)
 		if out.Decision != "block" || !strings.Contains(out.Reason, "R-2 FAIL expect: x → y") || s.Blocks != i {
 			t.Fatalf("try %d: out %+v session %+v", i, out, s)
 		}
 	}
+	repo.Tree = "t-last"
 	out, s := Stop(repo, s, true)
 	if out.Decision != "" || !strings.Contains(out.SystemMessage, "checks still not passing") || s.Blocks != 0 {
 		t.Fatalf("after the cap: out %+v session %+v", out, s)
+	}
+}
+
+func TestStopLetsAnUnchangedTreeStop(t *testing.T) {
+	repo := Repo{Pinned: true, Tree: "t1", Ran: true, Record: core.RunRecord{Exit: 1, Summary: "R-1 FAIL expect: x → y"}}
+	out, s := Stop(repo, Session{}, true)
+	if out.Decision != "block" || s.BlockedTree != "t1" {
+		t.Fatalf("first refusal: out %+v session %+v", out, s)
+	}
+	out, s = Stop(repo, s, true)
+	if out.Decision != "" || !strings.Contains(out.SystemMessage, "without changing the working tree") || s.Blocks != 0 || s.BlockedTree != "" {
+		t.Fatalf("same tree again: out %+v session %+v", out, s)
+	}
+	// A fresh prompt starts over, even on the same tree.
+	out, s = Stop(repo, Session{Blocks: 1, BlockedTree: "t1"}, false)
+	if out.Decision != "block" || s.Blocks != 1 {
+		t.Fatalf("fresh prompt: out %+v session %+v", out, s)
 	}
 }
 

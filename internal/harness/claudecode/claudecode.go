@@ -53,9 +53,10 @@ type SubagentStopInput struct {
 
 // Session is what the hooks remember about one session.
 type Session struct {
-	Blocks      int  `json:"blocks"`       // consecutive Stop refusals
-	CriticAsked bool `json:"critic_asked"` // the Stop hook asked for the critic once
-	CriticRan   bool `json:"critic_ran"`   // the critic subagent finished in this session
+	Blocks      int    `json:"blocks"`                 // consecutive Stop refusals
+	BlockedTree string `json:"blocked_tree,omitempty"` // the working tree the last refusal saw
+	CriticAsked bool   `json:"critic_asked"`           // the Stop hook asked for the critic once
+	CriticRan   bool   `json:"critic_ran"`             // the critic subagent finished in this session
 }
 
 // StopOutput is the Stop hook's JSON. An empty one means: stop, say nothing.
@@ -75,11 +76,13 @@ type Repo struct {
 }
 
 // Stop decides whether the session may stop. continuing is the hook input's
-// stop_hook_active: false starts a fresh count of refusals. It returns the
-// hook's output and the session state to keep.
+// stop_hook_active: false starts a fresh count of refusals. A session that
+// stops again on the tree it was sent back on changed nothing, so a second
+// refusal would only repeat the first: it stops, and the user is told. It
+// returns the hook's output and the session state to keep.
 func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 	if !continuing {
-		s.Blocks = 0
+		s.Blocks, s.BlockedTree = 0, ""
 	}
 	if !repo.Pinned {
 		return StopOutput{}, s
@@ -101,17 +104,24 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 			"only they change .telltale/."
 	}
 	if reason != "" {
-		if s.Blocks >= MaxBlocks {
-			s.Blocks = 0
+		switch {
+		case s.Blocks >= MaxBlocks:
+			s.Blocks, s.BlockedTree = 0, ""
 			return StopOutput{SystemMessage: fmt.Sprintf(
 				"telltale: the session stopped after %d reminders with checks still not passing on this tree. Run `telltale verify` to see what fails.",
 				MaxBlocks)}, s
+		case s.Blocks > 0 && repo.Tree == s.BlockedTree:
+			s.Blocks, s.BlockedTree = 0, ""
+			return StopOutput{SystemMessage: "telltale: the session stopped again without changing the working tree, " +
+				"with checks still not passing. Run `telltale verify` to see what fails; if a pinned requirement or " +
+				"scenario is wrong, `telltale unlock` lets the session fix it."}, s
 		}
 		s.Blocks++
+		s.BlockedTree = repo.Tree
 		return StopOutput{Decision: "block", Reason: reason}, s
 	}
 
-	s.Blocks = 0
+	s.Blocks, s.BlockedTree = 0, ""
 	if !s.CriticAsked && !s.CriticRan {
 		s.CriticAsked = true
 		return StopOutput{Decision: "block", Reason: "telltale: every check passes. Before you finish, run the " +

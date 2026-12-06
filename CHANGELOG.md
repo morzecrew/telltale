@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Claude Code plugin: `/telltale:pin` writes requirements and scenarios before the code, hooks keep the session from editing what is pinned and from finishing while a check fails, and a critic subagent probes the change.
 
+- The Stop hook sends a session back once per working tree: one that stops again without changing a file is let go, and the user is told the checks still fail.
+
 ### Changed
 
 - ...

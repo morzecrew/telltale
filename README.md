@@ -144,8 +144,10 @@ pin:
    `telltale lock`, `unlock` or `accept`.
 4. When the session tries to finish, the Stop hook sends it back while the
    working tree has no passing `telltale verify` run, or while a pinned file
-   changed. It sends it back at most three times in a row, then lets it stop
-   and tells you.
+   changed. It sends it back at most three times in a row, and not twice for
+   the same working tree: a session that stops again without changing a file
+   has an answer the hook cannot give, often that a pinned check is wrong. It
+   lets it stop and tells you.
 5. On the first green run, it asks the session to run the `telltale:critic`
    subagent, which runs its own probes and judges each requirement.
 

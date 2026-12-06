@@ -43,7 +43,7 @@ Claude Code is the first harness (`internal/harness/claudecode`,
 | Hook | Event | Does |
 |---|---|---|
 | guard | PreToolUse on Edit, Write, MultiEdit, NotebookEdit, Bash | denies writes into a pinned `.telltale/` and into the git directory's telltale state, and `telltale lock`, `unlock` or `accept` from the session |
-| stop | Stop | sends the session back while a pinned file changed or the working tree has no passing run, at most three times in a row; on the first green run, asks for the critic |
+| stop | Stop | sends the session back while a pinned file changed or the working tree has no passing run, at most three times in a row and once per working tree; on the first green run, asks for the critic |
 | subagent-stop | SubagentStop | remembers that the critic ran |
 
 A pin is a person's act, written outside any sandbox, so it lives in the git
