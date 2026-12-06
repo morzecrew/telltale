@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale lock` pins `.telltale/` on the current branch by digest, `unlock` removes the pin, and `status` shows it with the last run on the working tree. On a pinned branch, `verify` fails when a pinned file changed, and `accept` refuses unless only baselines changed.
 
+- A requirement can cite the decision it comes from, `cites: path#anchor`, a Markdown heading or a YAML entry. The report shows the grade the decision gives, and marks the requirement stale when its decision changed since the requirement was approved.
+
 - Requirements merged into the remote's default branch stay approved on every branch cut from it, with no lock. `TELLTALE_BASE` names the base commit where there is no remote.
 
 - New requirement and scenario files are drafts until a person locks them: the session may write them, and the Stop hook lets it stop when only drafts fail and asks the person to review them.

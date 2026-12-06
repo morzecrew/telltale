@@ -210,3 +210,35 @@ func TestMergedIntentStaysApproved(t *testing.T) {
 		t.Fatalf("stop after editing merged intent: %s", out)
 	}
 }
+
+func TestCitedDecisions(t *testing.T) {
+	root := fixture(t, `{"msg":"greet","who":"world"}`)
+	file := func(rel, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file("docs/design.md", "# Design\n\n## Greeting\n\ngrade: LOCKED\n\nThe app greets the world.\n")
+	file(".telltale/intent/0001-greeting.yaml", "title: Greeting\ncites: docs/design.md#greeting\nrequirements:\n  - id: R-1\n    text: The app greets.\n    expect: hello → greet{who=world}\n")
+	gitRepo(t, root)
+	if code, out := cli(t, root, nil, "lock"); code != 0 {
+		t.Fatalf("lock: %d %s", code, out)
+	}
+	if code, out := cli(t, root, nil, "verify"); code != 0 || !strings.Contains(out, "0001/R-1   docs/design.md#greeting  LOCKED") || strings.Contains(out, "STALE") {
+		t.Fatalf("verify: %d %s", code, out)
+	}
+
+	file("docs/design.md", "# Design\n\n## Greeting\n\ngrade: LOCKED\n\nThe app greets whoever logs in.\n")
+	if code, out := cli(t, root, nil, "verify"); code != 0 || !strings.Contains(out, "STALE changed since approved") {
+		t.Fatalf("verify after the decision changed: %d %s", code, out)
+	}
+
+	file(".telltale/intent/0002-farewell.yaml", "title: Farewell\nrequirements:\n  - id: R-1\n    text: The app says goodbye.\n    cites: docs/design.md#farewell\n    expect: hello → greet\n")
+	if code, out := cli(t, root, nil, "lock"); code != exitError || !strings.Contains(out, "0002/R-1 cites docs/design.md#farewell, not found: docs/design.md has no #farewell") {
+		t.Fatalf("lock over a citation that names nothing: %d %s", code, out)
+	}
+}

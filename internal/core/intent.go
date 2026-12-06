@@ -18,6 +18,7 @@ type Requirement struct {
 	ID     string  `json:"id"`
 	Text   string  `json:"text"`
 	Source string  `json:"source"`
+	Cites  string  `json:"cites,omitempty"` // the decision it comes from, path#anchor
 	Checks []Check `json:"checks"`
 }
 

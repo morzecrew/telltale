@@ -142,6 +142,10 @@ func Stop(repo Repo, s Session, continuing bool) (StopOutput, Session) {
 		msg = fmt.Sprintf("telltale: every check passes, but traces drifted in %s. Review the drift and run `telltale accept` if it is intended.",
 			strings.Join(repo.Record.Drifted, ", "))
 	}
+	if len(repo.Record.Stale) > 0 {
+		msg += " Their cited decisions no longer match what was approved for " + strings.Join(repo.Record.Stale, "; ") +
+			": check those requirements still hold."
+	}
 	return StopOutput{SystemMessage: msg}, s
 }
 

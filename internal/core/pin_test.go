@@ -12,6 +12,7 @@ type fakeState struct {
 	pin       *Pin
 	base      string
 	baseFiles map[string]string
+	baseRepo  map[string]string // repository files on the base, for citations
 	tree      string
 	records   map[string]RunRecord
 }
@@ -26,6 +27,10 @@ func (s *fakeState) SavePin(p Pin) error { s.pin = &p; return nil }
 func (s *fakeState) RemovePin() error    { s.pin = nil; return nil }
 func (s *fakeState) BaseFiles() (string, map[string]string, bool, error) {
 	return s.base, s.baseFiles, len(s.baseFiles) > 0, nil
+}
+func (s *fakeState) FileAt(ref, path string) ([]byte, bool, error) {
+	f, ok := s.baseRepo[path]
+	return []byte(f), ok && ref == s.base, nil
 }
 func (s *fakeState) Tree() (string, error) {
 	return s.tree, nil

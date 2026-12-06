@@ -50,6 +50,15 @@ func render(w io.Writer, rep core.Report) {
 			}
 		}
 	}
+	if len(rep.Cites) > 0 {
+		fmt.Fprintln(w, "\ncited decisions:")
+		for _, c := range rep.Cites {
+			fmt.Fprintf(w, "  %-10s %s  %s\n", c.Requirement, c.Cites, c.Grade)
+			if c.Stale != "" {
+				fmt.Fprintf(w, "        STALE %s: a person checks the requirement still holds\n", c.Stale)
+			}
+		}
+	}
 	fmt.Fprintf(w, "\n%d/%d checks pass", rep.Checks-rep.Failed, rep.Checks)
 	if len(rep.Drifted) > 0 {
 		fmt.Fprintf(w, ", trace drift in: %s", strings.Join(rep.Drifted, ", "))

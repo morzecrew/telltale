@@ -152,7 +152,12 @@ func pinVerb(cwd, verb string, stdout, stderr io.Writer) int {
 	switch verb {
 	case "lock":
 		// A pin over intent that does not parse would protect nothing.
-		if _, err := ws.Requirements(); err != nil {
+		reqs, err := ws.Requirements()
+		if err != nil {
+			return fail(err)
+		}
+		cites, err := core.CiteDigests(ws, reqs)
+		if err != nil {
 			return fail(err)
 		}
 		if _, err := ws.Ignore(); err != nil {
@@ -165,7 +170,7 @@ func pinVerb(cwd, verb string, stdout, stderr io.Writer) int {
 		if len(digests) == 0 {
 			return fail(fmt.Errorf("nothing to pin: %s/ is empty or missing", workspace.Dir))
 		}
-		if err := git.SavePin(core.Pin{Branch: branch, Files: digests}); err != nil {
+		if err := git.SavePin(core.Pin{Branch: branch, Files: digests, Cites: cites}); err != nil {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "telltale: pinned %d files of %s/ on %s\n", len(digests), workspace.Dir, branch)

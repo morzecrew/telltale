@@ -27,8 +27,8 @@ format is the workspace adapter's: it decodes YAML into requirements.
 |---|---|---|---|
 | `Runner` | runs one scenario, returns its output and exit | `shell`: bash in the repository root, its own process group, a timeout | a devcontainer, a docker run |
 | `Decoder` | turns output into log records | `jsonl`: one JSON object per line | logfmt, OTLP |
-| `Workspace` | reads intent, scenarios and ignore rules; reads and writes baselines; digests its files | `workspace.FS` on `.telltale/` | none planned |
-| `State` | keeps a branch's pin, reads the workspace files on the base the branch was cut from, names the working tree's content, records each full verify run | `gitstate.Git`: pins in the git directory, base files from git, run records in `.telltale/cache/` | none planned |
+| `Workspace` | reads intent, scenarios and ignore rules; reads and writes baselines; digests its files; reads the repository files intent cites | `workspace.FS` on `.telltale/` | none planned |
+| `State` | keeps a branch's pin, reads the workspace files and cited files on the base the branch was cut from, names the working tree's content, records each full verify run | `gitstate.Git`: pins in the git directory, base files from git, run records in `.telltale/cache/` | none planned |
 
 ## Harnesses
 

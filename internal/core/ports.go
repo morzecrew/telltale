@@ -43,6 +43,9 @@ type Workspace interface {
 	// Digests returns a sha256 for every file in the workspace, keyed by its
 	// workspace-relative path: what a pin records and later compares.
 	Digests() (map[string]string, error)
+	// RepoFile reads a file of the repository the workspace is in, by its
+	// path from the repository root, and false when there is none.
+	RepoFile(path string) ([]byte, bool, error)
 }
 
 // State is where a repository keeps what is not committed: the pin a person
@@ -55,6 +58,9 @@ type State interface {
 	// BaseFiles returns the commit the branch was cut from and the workspace
 	// files on it, and false when there is no base or it has none.
 	BaseFiles() (string, map[string]string, bool, error)
+	// FileAt reads a repository file as a commit holds it, and false when it
+	// holds none.
+	FileAt(ref, path string) ([]byte, bool, error)
 	// Tree names the working tree's content: equal trees, equal names.
 	Tree() (string, error)
 	SaveRecord(RunRecord) error
@@ -75,5 +81,7 @@ type RunRecord struct {
 	// the failing checks of the requirements they hold.
 	Drafts      []string `json:"drafts,omitempty"`
 	DraftFailed int      `json:"draft_failed,omitempty"`
-	Summary     string   `json:"summary"` // the failing checks, for a hook to quote
+	// Stale names each requirement whose cited decision no longer backs it.
+	Stale   []string `json:"stale,omitempty"`
+	Summary string   `json:"summary"` // the failing checks, for a hook to quote
 }

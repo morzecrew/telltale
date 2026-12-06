@@ -97,3 +97,30 @@ func TestRequirementsRefuseOtherFiles(t *testing.T) {
 		t.Errorf("dotfile: %v %v", reqs, err)
 	}
 }
+
+func TestDecodeCites(t *testing.T) {
+	body := `title: Stock
+cites: docs/orders.md#stock-limits
+requirements:
+  - id: R-1
+    text: Over-stock is refused.
+    expect: reserve → refused
+  - id: R-2
+    text: Sessions survive a restart.
+    cites: .torve/specs/S-0003/decisions.yaml#D-1
+    expect: restart → session.kept
+`
+	reqs, err := decodeIntent([]byte(body), "0001.yaml", "0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reqs[0].Cites != "docs/orders.md#stock-limits" || reqs[1].Cites != ".torve/specs/S-0003/decisions.yaml#D-1" {
+		t.Fatalf("cites %q %q", reqs[0].Cites, reqs[1].Cites)
+	}
+	for _, bad := range []string{"/etc/passwd", "../other/design.md", "#anchor-only", "docs/a b.md"} {
+		body := "title: T\nrequirements:\n  - id: R-1\n    text: x\n    cites: \"" + bad + "\"\n    expect: a → b\n"
+		if _, err := decodeIntent([]byte(body), "0001.yaml", "0001"); err == nil || !strings.Contains(err.Error(), "R-1: cites") {
+			t.Errorf("cites %q: %v", bad, err)
+		}
+	}
+}

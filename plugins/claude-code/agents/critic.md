@@ -22,6 +22,9 @@ What you have:
   proposal, not yet the user's.
 - `telltale verify --json`, which runs the scenarios and judges the checks.
   Run it yourself; do not trust a report you did not produce.
+- A requirement's `cites`, `path#anchor`, names the decision it comes from.
+  Read that section: a requirement that says less than its decision, or
+  something else, is a finding against the requirement.
 
 Rules:
 
