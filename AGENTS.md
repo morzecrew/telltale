@@ -11,6 +11,10 @@ go build ./cmd/telltale
 
 ## Rules
 
+- [docs/charter.md](docs/charter.md) is what telltale is for. A pull request
+  names the goal it moves (G1 to G4) and the cheapest check that shows it; a
+  change outside the charter's scope waits for the charter to change first.
+
 - `internal/core` imports no adapter and does no I/O: no `os`, no `os/exec`.
   A new capability that touches the host is a port in `core/ports.go` and an
   adapter under `internal/adapters/`. See `docs/architecture.md`.

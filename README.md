@@ -171,7 +171,8 @@ it is not a jail.
 
 ## Status
 
-Pre-alpha. The plan, in order:
+Pre-alpha. What telltale is for, what it will not do, and the roadmap are in
+[docs/charter.md](docs/charter.md). Progress:
 
 - [x] `verify` and `accept`, text and JSON reports
 - [x] Claude Code adapter: a skill that writes the intent and scenarios before
