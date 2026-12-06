@@ -150,7 +150,9 @@ pin:
    subagent, which runs its own probes and judges each requirement.
 
 `telltale status` shows the pin and the last run on the working tree;
-`telltale unlock` removes the pin.
+`telltale unlock` removes the pin. Pins live in the git directory; where
+telltale cannot write it, as in a sandbox that mounts it read-only,
+`TELLTALE_PIN_DIR` names a directory for this repository's pins instead.
 
 The hooks never run a scenario. They run outside Claude Code's sandbox, so the
 session runs `telltale verify` itself, under its own sandbox and permissions;

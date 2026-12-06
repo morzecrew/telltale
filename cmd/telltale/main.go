@@ -77,7 +77,11 @@ func locate(cwd string) (string, gitstate.Git, bool) {
 	if err != nil {
 		return cwd, gitstate.Git{}, false
 	}
-	return top, gitstate.Git{Root: top, Cache: filepath.Join(top, workspace.Dir, workspace.Cache)}, true
+	return top, gitstate.Git{
+		Root:   top,
+		Cache:  filepath.Join(top, workspace.Dir, workspace.Cache),
+		PinDir: os.Getenv("TELLTALE_PIN_DIR"),
+	}, true
 }
 
 func verify(ctx context.Context, cwd, verb string, rest []string, stdout, stderr io.Writer) int {

@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale lock` pins `.telltale/` on the current branch by digest, `unlock` removes the pin, and `status` shows it with the last run on the working tree. On a pinned branch, `verify` fails when a pinned file changed, and `accept` refuses unless only baselines changed.
 
+- `TELLTALE_PIN_DIR` keeps a repository's pins outside its git directory, for a sandbox that mounts the git directory read-only.
+
 - `telltale verify` records each full run against the working tree's content, so a hook can tell whether the tree it sees was verified and how it fared.
 
 - A Claude Code plugin: `/telltale:pin` writes requirements and scenarios before the code, hooks keep the session from editing what is pinned and from finishing while a check fails, and a critic subagent probes the change.
