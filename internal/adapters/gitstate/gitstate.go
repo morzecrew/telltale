@@ -39,6 +39,10 @@ type Git struct {
 	// directory: for a git directory telltale cannot write, as in a sandbox
 	// that mounts it read-only.
 	PinDir string
+	// Detached, when set, is the branch a detached HEAD pins under: for a
+	// sandbox or a CI job that checks out a commit rather than a branch. A
+	// checked-out branch is never renamed by it.
+	Detached string
 }
 
 // TopLevel is the top level of the git repository dir is in.
@@ -75,7 +79,7 @@ func (g Git) Dir() (string, error) {
 	return filepath.Join(common, "telltale"), nil
 }
 
-// ErrDetached is returned for a detached HEAD, which has no branch to pin.
+// ErrDetached is returned for a detached HEAD with no Detached branch named.
 var ErrDetached = errors.New("HEAD is detached: pinning needs a branch")
 
 // Branch is the checked-out branch, unborn ones included.
@@ -84,6 +88,9 @@ func (g Git) Branch() (string, error) {
 	if err != nil || b == "" {
 		if _, rerr := g.git("", "rev-parse", "--git-dir"); rerr != nil {
 			return "", rerr // not a repository at all
+		}
+		if g.Detached != "" {
+			return g.Detached, nil
 		}
 		return "", ErrDetached
 	}

@@ -162,6 +162,31 @@ func TestRecordRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDetachedNamesTheBranch(t *testing.T) {
+	root := repo(t)
+	write(t, root, "f", "x")
+	run(t, root, "add", "f")
+	run(t, root, "commit", "-q", "-m", "c")
+	g := state(root)
+	g.Detached = "sandbox"
+	if b, err := g.Branch(); err != nil || b != "main" {
+		t.Fatalf("a checked-out branch was renamed: %q %v", b, err)
+	}
+	run(t, root, "switch", "-q", "--detach", "main")
+	if b, err := g.Branch(); err != nil || b != "sandbox" {
+		t.Fatalf("detached branch %q err %v", b, err)
+	}
+	if err := g.SavePin(core.Pin{Branch: "sandbox", Files: map[string]string{"a": "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := g.Pin(); !ok || err != nil {
+		t.Fatalf("pin under the named branch: ok=%v err=%v", ok, err)
+	}
+	if _, ok, _ := state(root).Pin(); ok {
+		t.Fatal("a detached HEAD read a pin without a branch named")
+	}
+}
+
 func TestPinDirReplacesTheGitDirectory(t *testing.T) {
 	root := repo(t)
 	g := state(root)
