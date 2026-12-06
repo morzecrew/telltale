@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `TELLTALE_PIN_DIR` keeps a repository's pins outside its git directory, for a sandbox that mounts the git directory read-only.
 
+- `TELLTALE_BRANCH` names the branch a detached HEAD pins under, for a CI job or a sandbox that checks out a commit.
+
 - `telltale verify` records each full run against the working tree's content, so a hook can tell whether the tree it sees was verified and how it fared.
 
 - A Claude Code plugin: `/telltale:pin` writes requirements and scenarios before the code, hooks keep the session from editing what is pinned and from finishing while a check fails, and a critic subagent probes the change.

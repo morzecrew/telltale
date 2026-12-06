@@ -78,9 +78,10 @@ func locate(cwd string) (string, gitstate.Git, bool) {
 		return cwd, gitstate.Git{}, false
 	}
 	return top, gitstate.Git{
-		Root:   top,
-		Cache:  filepath.Join(top, workspace.Dir, workspace.Cache),
-		PinDir: os.Getenv("TELLTALE_PIN_DIR"),
+		Root:     top,
+		Cache:    filepath.Join(top, workspace.Dir, workspace.Cache),
+		PinDir:   os.Getenv("TELLTALE_PIN_DIR"),
+		Detached: os.Getenv("TELLTALE_BRANCH"),
 	}, true
 }
 

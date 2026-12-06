@@ -153,6 +153,9 @@ pin:
 `telltale unlock` removes the pin. Pins live in the git directory; where
 telltale cannot write it, as in a sandbox that mounts it read-only,
 `TELLTALE_PIN_DIR` names a directory for this repository's pins instead.
+A pin belongs to the checked-out branch, so a detached HEAD cannot be pinned;
+where the checkout is a commit by design, as in a CI job or a sandbox,
+`TELLTALE_BRANCH` names the branch it pins under.
 
 The hooks never run a scenario. They run outside Claude Code's sandbox, so the
 session runs `telltale verify` itself, under its own sandbox and permissions;

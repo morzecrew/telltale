@@ -131,3 +131,23 @@ func TestPinDirFromTheEnvironment(t *testing.T) {
 		t.Fatalf("an edit to the pin directory was allowed: %q", out)
 	}
 }
+
+func TestBranchFromTheEnvironment(t *testing.T) {
+	root := fixture(t, `{"msg":"greet","who":"world"}`)
+	gitRepo(t, root)
+	detach := exec.Command("git", "switch", "-q", "--detach", "main")
+	detach.Dir = root
+	if out, err := detach.CombinedOutput(); err != nil {
+		t.Fatalf("detach: %v %s", err, out)
+	}
+	if code, out := cli(t, root, nil, "lock"); code != exitError || !strings.Contains(out, "detached") {
+		t.Fatalf("lock on a detached HEAD: %d %s", code, out)
+	}
+	t.Setenv("TELLTALE_BRANCH", "sandbox")
+	if code, out := cli(t, root, nil, "lock"); code != 0 {
+		t.Fatalf("lock: %s", out)
+	}
+	if code, out := cli(t, root, nil, "status"); code != 0 || !strings.Contains(out, "sandbox: pinned") {
+		t.Fatalf("status: %d %s", code, out)
+	}
+}
