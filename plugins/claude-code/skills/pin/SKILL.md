@@ -21,6 +21,11 @@ the session working until they pass. You write no product code in this skill.
   a row stored, a request sent), plan a probe: the scenario measures it and
   prints one JSON line, for example
   `echo "{\"kind\":\"probe.fs\",\"hash\":\"$(find "$TELLTALE_TMP/repo" -type f | sort | xargs sha256sum | sha256sum | cut -c1-12)\"}"`.
+  Print the value the program produced, trimmed of its final newline and
+  nothing else, and build the line with a JSON encoder (`jq -n --arg`,
+  `python3 -c 'import json, sys; ...'`) when it may hold quotes or newlines.
+  A value reshaped by `tr` or `sed` is one your check cannot predict, and
+  you will find that out only after the files are locked.
 
 ## 2. Write the intent
 
@@ -78,6 +83,9 @@ from the repository root with bash and a fresh scratch directory in
 Run `telltale verify`. Before the code exists, every check about new
 behaviour must FAIL. A check that already passes proves nothing about the
 change: tighten it, or say plainly that it guards behaviour that exists today.
+Read the trace line each failing check was compared with: it must fail
+because the behaviour is missing, not because the probe prints the value in
+a shape the check does not expect.
 Exit 3 means the workspace does not parse or a scenario cannot run: fix that
 first.
 
