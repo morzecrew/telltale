@@ -167,7 +167,10 @@ not there. Otherwise:
    without changing a file has an answer the hook cannot give, often that a
    check is wrong. A session that changed nothing is never held.
 5. On the first green run, it asks the session to run the `telltale:critic`
-   subagent, which runs its own probes and judges each requirement.
+   subagent and wait for it; the critic runs its own probes and judges each
+   requirement. A session that stops before the critic reports is sent back
+   once more to wait for the verdict; if it stops again, you are told the
+   critic did not report.
 
 `telltale status` shows what is approved and how, what changed, the drafts,
 and the last run on the working tree; `telltale unlock` removes the pin. The
