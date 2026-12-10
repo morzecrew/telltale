@@ -9,15 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The `rfc-writer` skill: RFCs with a decision table graded `LOCKED`, `ASSUMED` or `OPEN`, rejected alternatives and phasing, numbered and indexed by `rfc_index.py`.
+- An RFC is a folder, `.telltale/rfcs/NNNN-slug/`: `design.md` holds the prose, `decisions.yaml` the rows graded `LOCKED`, `ASSUMED` or `OPEN`, and `phases/pN.yaml` the log of phase N.
 
-- The `flag-dont-flip` skill: a session executing an RFC halts on a `LOCKED` row it would contradict, departs from an `ASSUMED` one and decides an `OPEN` one, recording each in the phase's log, `logs/rfc-NNNN-pN.md`, checked by `log_check.py`.
+- The `telltale` command writes the rows and the log entries: `new`, `row add|grade|amend|decline`, `log add|note`. An entry gets its row's grade, its instant and the action the grade allows, and evidence that cannot be located is refused, so a malformed entry cannot be written.
 
-- `reconcile.py NNNN` lists every proposal in an RFC's phase logs that the RFC has not answered yet; `--check` exits 2 while any is pending, for CI.
+- `telltale pending NNNN` lists the proposals no row or decline has answered; an accepted row names its entry with `--from pN#K`.
 
-- A hook checks a log or an RFC each time the session writes one, and sends any problem straight back to the session.
+- `telltale check` checks every RFC; with `--base REF` it also refuses a rewritten log entry, a removed row or a row changed without history, and a `LOCKED` row whose `--path` files changed with no entry citing it.
 
-- A hook keeps the session from ending while a log the branch changed fails its check; a second stop in a row goes through.
+- `telltale render NNNN` prints an RFC with its rows and logs as Markdown, for people.
+
+- `telltale migrate` moves `rfcs/NNNN-*.md` and `logs/rfc-NNNN-pN.md` into `.telltale/` word for word, rewriting links across the repository.
+
+- The `rfc-writer` and `flag-dont-flip` skills, written for the command.
+
+- Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while an RFC it touched fails its check.
 
 ### Changed
 
@@ -25,4 +31,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- The log-trace engine: the `telltale` binary, `.telltale/` intent, scenario and trace files, the `/telltale:pin` skill, the critic subagent and the hooks that guarded pinned files. Measured against a plain session it caught almost nothing the change's own tests missed, at about 1.8 times the cost.
+- The log-trace engine: the Go binary, `.telltale/` intent, scenario and trace files, the `/telltale:pin` skill, the critic subagent and the hooks that guarded pinned files. Measured against a plain session it caught almost nothing the change's own tests missed, at about 1.8 times the cost.

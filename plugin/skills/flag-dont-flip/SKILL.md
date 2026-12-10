@@ -1,8 +1,6 @@
 ---
 name: flag-dont-flip
-description: Use when implementing against an RFC, spec, ADR, or design doc that carries graded decisions; when a decision needs to change mid-implementation; or when code has drifted from its spec. Not for authoring the design, and not for changes with no design document.
-roles: [implement, revert]
-gate: log-check
+description: Use when implementing a phase of an RFC that carries graded decisions, when a decision needs to change mid-implementation, or when code has drifted from its RFC. Not for authoring the design, and not for changes with no design document.
 ---
 
 # Flag, Don't Flip
@@ -12,171 +10,143 @@ pick the other branch.**
 
 The decision was made by someone with context you do not have. Finding that it no
 longer holds is worth knowing; acting on it without recording it destroys that,
-and leaves a codebase disagreeing with its own specification with nothing to say
-when or why. Every hunk of the diff then has to be read as a possible unannounced
-design change, which is why reviewing code against a spec costs more than
-reviewing the spec did.
+and leaves a codebase disagreeing with its own design with nothing to say when or
+why.
 
-If work is underway, no design document exists, and the change is clearly
-load-bearing, say so and hand off to `rfc-writer` rather than inventing
-decisions inside the implementation.
+If work is underway, no RFC exists, and the change is clearly load-bearing, say
+so and hand off to `rfc-writer` rather than inventing decisions inside the
+implementation.
 
-This body runs past the collection's 1,500-token budget, and what is left is
-rules rather than argument: the grades, the plan gate, the entry, the classes.
-Splitting any of them out would put the thing you need mid-task one file away
-from the moment you need it. Everything explanatory has already moved.
+## Where things are
+
+An RFC is a folder, `.telltale/rfcs/NNNN-slug/`: `design.md` is the prose,
+`decisions.yaml` the graded rows, `phases/pN.yaml` the log of phase N. Read with
+`telltale show NNNN` (rows and logs at a glance), `telltale show NNNN ROW`, and
+`telltale show NNNN pN`. **Write the log only with `telltale log`**: it stamps the
+instant, copies the row's grade as it stands, derives the action the grade
+allows, refuses evidence nobody can locate, and only ever appends. Hand edits to
+the YAML are refused. Never edit the RFC from inside a phase: not the prose, not
+a row. Your entry **is** the amendment proposal.
 
 ## The grade decides the action
 
-| Grade | On contradiction | Logged action | Never |
+| Grade | On contradiction | The entry's action | Never |
 |---|---|---|---|
-| `LOCKED` | **Halt.** Write the entry, stop, escalate. | `halted` | Proceed — not even when the alternative is obviously better. |
-| `ASSUMED` | **Depart.** Write the entry, build the better option, carry on. | `departed` | Halt. You were licensed to decide this. |
-| `OPEN` | **Decide.** Write the entry recording the choice and why, carry on. | `decided` | Halt, or hand back half an implementation. |
-| `UNLISTED` | **Decide, and owe a row.** Write the entry with the row it proposes. | `decided` | Treat it as `OPEN`. |
+| `LOCKED` | **Halt.** Log it, stop, escalate. | `halted` | Proceed — not even when the alternative is obviously better. |
+| `ASSUMED` | **Depart.** Log it, build the better option, carry on. | `departed` | Halt. You were licensed to decide this. |
+| `OPEN` | **Decide.** Log the choice and why, carry on. | `decided` | Halt, or hand back half an implementation. |
+| unlisted | **Decide, and owe a row.** Log it with the row it proposes. | `decided` | Treat it as `OPEN`. |
 
-`rfc-writer` owns the table's format; this skill owns the behaviour against it.
-
-Two symmetric failures. **Flipping a lock** leaves the spec fiction and nobody
+Two symmetric failures. **Flipping a lock** leaves the design fiction and nobody
 knows. **Halting on an assumption** costs a human round-trip that the grading
 existed to avoid. Over-caution is a real failure here, not a safe default.
 
 **An unlisted decision is not `OPEN`.** `OPEN` means the author looked and chose
 not to settle it. Unlisted means nobody looked. A gap filled silently is
 indistinguishable in the diff from a decision reversed silently, so it carries
-the same weight as a departure and always owes a proposed row back.
+the same weight as a departure and always owes a proposed row.
+
+A row with no grade (an old table's "proposed" or "settled") is treated as
+`LOCKED`.
 
 ## Plan first, and stop
 
 Produce a plan and **never write code in the same turn as the plan.** The plan
-carries: files touched, one line each; for every non-trivial choice, which
-decision row governs it; and **the decisions the plan needs that the spec does
-not settle.**
+carries: files touched, one line each; for every non-trivial choice, which row
+governs it; and **the decisions the plan needs that the RFC does not settle.**
 
 That third list is what this exists for. A gap found there costs a paragraph;
-the same gap found in review costs a re-implementation.
+the same gap found in review costs a re-implementation. Record the plan with
+`telltale log note NNNN pN "..."`.
 
-**Readiness gate:** three or more load-bearing entries in that list means the
-spec is not ready to execute. Report and stop. Executing an under-specified spec
-does not produce an implementation — it produces a second, undocumented design,
-expressed in code and discoverable only by reading it.
+**Readiness gate:** three or more load-bearing entries in that list means the RFC
+is not ready to execute. Report and stop.
 
-Read the rejected-alternatives section before any code. Those are the shapes the
+Read the RFC's rejected alternatives before any code. Those are the shapes the
 implementation will keep reaching for, and each one was already argued down.
-
-## Halting on a `LOCKED` row is a success
-
-Stopping with working code and an unfinished task is the correct outcome. State
-it plainly:
-
-> Halted on D-3 (`LOCKED`): sessions in Redis. This environment has no Redis
-> service. Entry written to `logs/rfc-0014-p2.md`. Needs a human decision.
-
-Do not soften it into "I went ahead with Postgres sessions since Redis wasn't
-available, let me know if you want it changed." That is a flip wearing a
-disclaimer.
 
 ## Write the entry before you act
 
-Not after. An entry written afterwards is a rationalisation of a decision already
-taken, and reads like one — deviations reconstructed at the end are reconstructed
-*from the code*, so they describe what was built rather than what was decided.
+Not after. An entry written afterwards is reconstructed from the code, so it
+describes what was built rather than what was decided.
 
-Append to `logs/<task-id>.md`; phase N of RFC NNNN is task `rfc-NNNN-pN`, so
-one RFC's logs are `logs/rfc-NNNN-p*.md`. **One file per task**, never a shared log, which
-is a write hotspot the moment two workers run at once. **Append-only:** never
-edit or delete an existing entry, including your own from an earlier attempt; if
-you were wrong, append a new entry saying so.
-
-```divergence
-decision: D-3
-grade: LOCKED
-class: spec-gap
-at: 2026-08-20T11:04:12Z
-attempt: 2
-claim: sessions cannot live in Redis; this deployment has no Redis service
-evidence: infra/compose.yaml:1-40
-action: halted
-proposal: LOCKED — sessions live in Postgres until a Redis service is provisioned
+```bash
+telltale log add 14 p2 --decision 3 --class spec-gap \
+  --claim "sessions cannot live in Redis; this deployment has no Redis service" \
+  --evidence infra/compose.yaml:1-40 \
+  --proposal "LOCKED: sessions live in Postgres until a Redis service is provisioned"
 ```
 
-Two fields do the work, and both are in full in
-[references/entry-format.md](references/entry-format.md). **`grade` is copied
-from the task as it stands now**, never re-read from the current spec — the log
-records what was in force when you acted. **`evidence` must be locatable by
-someone else**: a `path:line`, a range, or a backticked command with its output.
-"Redis isn't available here" is a claim, and `claim` is where claims go; an entry
-whose evidence cannot be found is discarded, and a discarded entry counts as
-none.
+- `--decision` is the row's id, or `unlisted` (then `--proposal` is required).
+- `--claim` is one sentence: what reality says that the row does not. Not what you did about it.
+- `--evidence` must be locatable by someone else: `path`, `path:line`, `path:start-end`, or a backticked command followed by its output. The command checks a path exists and the lines are inside it.
+- `--proposal` is the row this proposes, written as the row would read. **State the value, not where to find it**: the literal default, the exact message, the bound.
+- `--attempt N` when this is not the first attempt at the phase.
 
-And never amend the spec from inside a task. Editing its prose, table or grades
-launders the flip; your entry *is* the amendment proposal. Where you followed the
-design but the alternative is worth naming, record that too — the reference shows
-the shape.
+Rationale is a mechanism, not a preference. "Cleaner" and "more idiomatic" are
+not reasons; they are the sound of drift being written down as discovery.
+
+Departures that change a **contract** (error kinds, retry semantics, ordering,
+public surface) are logged even when they look like implementation detail.
+
+## Halting on a `LOCKED` row is a success
+
+When the command answers `STOP`, stop. Stopping with working code and an
+unfinished phase is the correct outcome. Say it plainly:
+
+> Halted on 3 (`LOCKED`): sessions in Redis. This environment has no Redis
+> service. Entry p2#4. Needs a human decision.
+
+Not "I went ahead with Postgres sessions since Redis wasn't available, let me
+know if you want it changed." That is a flip wearing a disclaimer. Changing a
+`LOCKED` row is the owner's act; the command will not do it for you.
 
 ## Class answers one question: could this have been known before code existed?
 
-| Class | Test | What it means |
+| `--class` | Test | What it means |
 |---|---|---|
-| `discovery` | No — only building it revealed this | Healthy. The spec was right to be silent. |
-| `spec-gap` | Yes — the spec was silent, or pitched at the wrong altitude | The design process missed something. |
-| `drift` | Yes — the spec covered it and it was built otherwise anyway | **A defect.** A record of a mistake, not of a decision. |
+| `discovery` | No — only building it revealed this | Healthy. The RFC was right to be silent. |
+| `spec-gap` | Yes — the RFC was silent, or pitched at the wrong altitude | The design process missed something. |
+| `drift` | Yes — the RFC covered it and it was built otherwise anyway | **A defect.** A record of a mistake, not of a decision. |
 | `irreducible` | Neither — no amount of design settles it | Stop and spike. Ship the information, not the code. |
 
-`drift` should be zero, and a non-zero count is a finding against the executor
-rather than the document — it is the class a reader cannot anticipate, which is
-what makes review expensive.
-
-**Write `Drift count: N` in every log, including at zero.** A missing count and
-an honest zero read identically, and only one of them is a claim. Revise it the
-way everything else here is revised — **append a new count line**, never edit the
-earlier one. The checker reads the last one, so the file keeps both the claim you
-made first and the one that turned out to be true.
+`drift` should be zero. The count is derived from the entries, so it cannot be
+forgotten or rounded down; log a drift the moment you notice it.
 
 ## Silence is what gets caught
 
-No tool detects that you violated a lock; that is not mechanically detectable.
-What is trivially detectable is the **absence of an entry** in an area a locked
-decision governs. So when in doubt about whether a contradiction is worth
-reporting, report it. A surplus entry costs a reader ten seconds; a missing one
-is an unexplained divergence found months later.
-
-The check cannot tell honored-quietly from worked-around-quietly, so compliant
-work in a touched `LOCKED` area owes an entry too: a **close-out** — `kind:
-resolved`, `action: decided`, no `class`, evidence locating the compliant
-implementation. Shape and legality in
-[references/entry-format.md](references/entry-format.md).
-
-## Checking the log
+Violating a lock is not mechanically detectable. The **absence of an entry**
+where a `LOCKED` row governs is: a row with `paths` names the files it governs,
+and the stop hook blocks once when the branch changed one of them and no entry
+on the branch cites the row. Compliant work in that area owes an entry too, a
+**close-out**:
 
 ```bash
-python3 scripts/log_check.py --log logs/rfc-0014-p2.md --root . \
-    --task tasks/rfc-0014-p2.json --base origin/main
+telltale log add 14 p2 --decision 3 --kind resolved \
+  --claim "touched the session store; sessions stayed in Redis as decided" \
+  --evidence src/session/store.py:12-40
 ```
 
-It checks the schema, grade-to-action legality both ways, the drift count against
-the entries, that every citation resolves under `--root`, and — given `--task`
-and `--base` — that every `LOCKED` decision whose declared paths the diff touched
-has an entry. Run it in CI as the `decisions-reported` gate.
+A close-out takes no `--class` (nothing diverged); its action is `decided`.
+`--kind blocked` records a halt that is not a contradiction (a missing service,
+a credential). When in doubt whether something is worth an entry, write it: a
+surplus entry costs a reader ten seconds; a missing one is an unexplained
+divergence found months later.
 
-A decision declaring no `paths` is **reported as skipped, never as passed**: a
-silence check that guesses is a silence check that approves. Task file and log
-skeletons: [references/log-template.md](references/log-template.md).
+## What you followed and chose not to build
 
-Where `rfc-writer` is not installed, decision tables may be absent or ungraded.
-Treat every decision as `LOCKED` and halt on any contradiction rather than
-guessing a grade.
+Where the design was followed **and the alternative is worth naming**, say so in
+a note: `telltale log note 14 p2 "Deliberately not applied: §5.3's write-through
+cache. The store is already behind the repository seam; no measured pressure."`
+Without it, a reader who finds the code disagreeing with a sketch cannot tell
+whether it was seen and declined or missed.
 
 ## Failure modes
 
-- **Plan theatre.** A plan that restates the spec and lists no unsettled decisions has skipped the only step that pays.
+- **Plan theatre.** A plan that restates the RFC and lists no unsettled decisions has skipped the only step that pays.
 - **Grade inflation.** Marking rows `LOCKED` by default makes halting routine, and routine halts get waved through. Most rows are `ASSUMED`.
-- **The log with no proposals accepted.** Entries accumulate, `proposal` lines pile up, and no spec ever gains a row. Without the reconciliation half, the log is a private diary of disagreements with a document that still says the old thing.
+- **Proposals nobody answers.** `telltale pending NNNN` lists them until the author adds a row (`--from pN#K`) or declines it. Without that half the log is a private diary.
 
 ## Related skills
 
-- `rfc-writer` — authors the decision table and grades, and owns reconciliation. Absent it, treat every decision as `LOCKED`, as above.
-- `self-audit` — adversarial pass at task completion; its findings are departures the executor did not notice, and belong in the same log. Absent it, the drift count is self-reported and worth less.
-- `distill-the-rule` — turns a run of entries into rules that change the next task's behaviour. Per-task logs have no place to close a unit, so this is the step that stops the collection being a record nobody re-reads; absent it, re-read the logs periodically anyway.
-- `ratchet-what-you-build` — the reason `log_check.py` is a CI gate rather than a habit.
-- `reading-isnt-proof` — a contract-class departure invalidates the shared battery until it is re-run.
+- `rfc-writer` — writes the design, grades the rows, and answers the proposals this skill's entries make.

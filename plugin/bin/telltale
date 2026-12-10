@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""The telltale command; the code is in ../lib/telltale."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from telltale.cli import main  # noqa: E402
+
+sys.exit(main())
