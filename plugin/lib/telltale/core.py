@@ -1,8 +1,8 @@
-"""RFCs and phase logs under .telltale/rfcs/, read and written by one set of rules.
+"""Specs and phase logs under .telltale/specs/, read and written by one set of rules.
 
-    .telltale/rfcs/NNNN-slug/design.md        the prose; edited by hand
-    .telltale/rfcs/NNNN-slug/decisions.yaml   the rows; written by `telltale row`
-    .telltale/rfcs/NNNN-slug/phases/pN.yaml   phase N's log; written by `telltale log`
+    .telltale/specs/NNNN-slug/design.md        the prose; edited by hand
+    .telltale/specs/NNNN-slug/decisions.yaml   the rows; written by `telltale row`
+    .telltale/specs/NNNN-slug/phases/pN.yaml   phase N's log; written by `telltale log`
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ KINDS = ("contradicted", "departed", "resolved", "blocked")
 ACTION_BY_GRADE = {"LOCKED": "halted", "ASSUMED": "departed", "OPEN": "decided", "UNLISTED": "decided"}
 INSTANT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 FROM = re.compile(r"^p(\d+)#(\d+)$")
-H1 = re.compile(r"^# RFC (\d{4})\s*(?:—|–|-|:)\s*(.+)$")
+H1 = re.compile(r"^# (?:Spec|RFC) (\d{4})\s*(?:—|–|-|:)\s*(.+)$")
 POINTER = "The decision rows are in [decisions.yaml](decisions.yaml)."
 
 
@@ -59,12 +59,12 @@ def find_root(start: Path | None = None) -> Path:
     return Path(top.strip()) if top else here
 
 
-def rfcs_dir(root: Path) -> Path:
-    return root / ".telltale" / "rfcs"
+def specs_dir(root: Path) -> Path:
+    return root / ".telltale" / "specs"
 
 
 def slugify(title: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-") or "rfc"
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-") or "spec"
 
 
 def row_id(value: Any) -> str:
@@ -76,7 +76,7 @@ def as_id(value: str) -> int | str:
 
 
 @dataclass
-class Rfc:
+class Spec:
     root: Path
     path: Path  # the folder
     number: int
@@ -111,7 +111,7 @@ class Rfc:
 
     def rows(self) -> dict[str, Any]:
         if not self.rows_file.exists():
-            return {"rfc": self.number, "decisions": []}
+            return {"spec": self.number, "decisions": []}
         data = yamlish.load(self.rows_file.read_text())
         data.setdefault("decisions", [])
         return data
@@ -128,7 +128,7 @@ class Rfc:
     def log(self, phase: int) -> dict[str, Any]:
         f = self.log_file(phase)
         if not f.exists():
-            return {"rfc": self.number, "phase": phase, "entries": []}
+            return {"spec": self.number, "phase": phase, "entries": []}
         data = yamlish.load(f.read_text())
         data.setdefault("entries", [])
         return data
@@ -146,7 +146,7 @@ class Rfc:
                 fcntl.flock(out, fcntl.LOCK_EX)
             out.seek(0)
             text = out.read()
-            data: dict[str, Any] = yamlish.load(text) if text.strip() else {"rfc": self.number, "phase": phase}
+            data: dict[str, Any] = yamlish.load(text) if text.strip() else {"spec": self.number, "phase": phase}
             entries: list[Any] = data.get("entries") or []
             n = len(entries) + 1
             entry = {"n": n, **entry}
@@ -161,28 +161,28 @@ class Rfc:
         return next((r for r in self.rows()["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
 
 
-def all_rfcs(root: Path) -> list[Rfc]:
-    d = rfcs_dir(root)
+def all_specs(root: Path) -> list[Spec]:
+    d = specs_dir(root)
     if not d.is_dir():
         return []
     out = []
     for p in sorted(d.iterdir()):
         m = re.match(r"^(\d{4})-", p.name)
         if p.is_dir() and m:
-            out.append(Rfc(root, p, int(m.group(1))))
+            out.append(Spec(root, p, int(m.group(1))))
     return out
 
 
-def get_rfc(root: Path, ref: str) -> Rfc:
-    m = re.fullmatch(r"(?:rfc-?)?0*(\d{1,4})", ref.strip().lower())
+def get_spec(root: Path, ref: str) -> Spec:
+    m = re.fullmatch(r"(?:spec-?|rfc-?)?0*(\d{1,4})", ref.strip().lower())
     if not m:
-        raise TelltaleError(f"{ref!r} is not an RFC number (14, 0014 or rfc-0014)")
+        raise TelltaleError(f"{ref!r} is not a spec number (14, 0014 or spec-0014)")
     n = int(m.group(1))
-    found = [r for r in all_rfcs(root) if r.number == n]
+    found = [r for r in all_specs(root) if r.number == n]
     if not found:
-        raise TelltaleError(f"no RFC {n:04d} under {rfcs_dir(root).relative_to(root)}/ (telltale list shows what there is)")
+        raise TelltaleError(f"no spec {n:04d} under {specs_dir(root).relative_to(root)}/ (telltale list shows what there is)")
     if len(found) > 1:
-        raise TelltaleError(f"two folders hold RFC {n:04d}: " + ", ".join(r.path.name for r in found))
+        raise TelltaleError(f"two folders hold spec {n:04d}: " + ", ".join(r.path.name for r in found))
     return found[0]
 
 
@@ -197,7 +197,7 @@ def state_dir(root: Path) -> Path:
 
 @dataclass
 class Active:
-    rfc: int
+    spec: int
     phase: int
     since: str
 
@@ -207,14 +207,14 @@ def active(root: Path) -> Active | None:
     if not f.exists():
         return None
     d = yamlish.load(f.read_text())
-    return Active(int(d["rfc"]), int(d["phase"]), str(d["since"]))
+    return Active(int(d["spec"]), int(d["phase"]), str(d["since"]))
 
 
-def start_phase(root: Path, rfc: Rfc, phase: int) -> Active:
+def start_phase(root: Path, spec: Spec, phase: int) -> Active:
     d = state_dir(root)
     d.mkdir(parents=True, exist_ok=True)
-    a = Active(rfc.number, phase, now())
-    (d / "phase.yaml").write_text(yamlish.dump({"rfc": a.rfc, "phase": a.phase, "since": a.since}))
+    a = Active(spec.number, phase, now())
+    (d / "phase.yaml").write_text(yamlish.dump({"spec": a.spec, "phase": a.phase, "since": a.since}))
     return a
 
 
@@ -222,25 +222,25 @@ def end_phase(root: Path) -> None:
     (state_dir(root) / "phase.yaml").unlink(missing_ok=True)
 
 
-def resolve(root: Path, rfc_ref: str | None, phase_ref: str | None) -> tuple[Rfc, int]:
-    """An RFC and phase as given, or the active phase's when left out."""
-    if rfc_ref and phase_ref:
-        return get_rfc(root, rfc_ref), parse_phase(phase_ref)
+def resolve(root: Path, spec_ref: str | None, phase_ref: str | None) -> tuple[Spec, int]:
+    """A spec and phase as given, or the active phase's when left out."""
+    if spec_ref and phase_ref:
+        return get_spec(root, spec_ref), parse_phase(phase_ref)
     a = active(root)
-    if a is None or (rfc_ref and get_rfc(root, rfc_ref).number != a.rfc):
-        raise TelltaleError("name the RFC and phase (telltale log add 14 p2 ...), or start the phase first: telltale start 14 p2")
-    return get_rfc(root, str(a.rfc)), parse_phase(phase_ref) if phase_ref else a.phase
+    if a is None or (spec_ref and get_spec(root, spec_ref).number != a.spec):
+        raise TelltaleError("name the spec and phase (telltale log add 14 p2 ...), or start the phase first: telltale start 14 p2")
+    return get_spec(root, str(a.spec)), parse_phase(phase_ref) if phase_ref else a.phase
 
 
-def guard_rows(root: Path, rfc: Rfc) -> None:
+def guard_rows(root: Path, spec: Spec) -> None:
     a = active(root)
-    if a and a.rfc == rfc.number:
-        raise TelltaleError(f"phase {a.phase} of RFC {rfc.number:04d} is active, and a phase never edits its RFC: the change is "
+    if a and a.spec == spec.number:
+        raise TelltaleError(f"phase {a.phase} of spec {spec.number:04d} is active, and a phase never edits its spec: the change is "
                             "an entry's --proposal. `telltale done` ends the phase; then answer the proposals")
 
 
-def has_plan(rfc: Rfc, phase: int) -> bool:
-    return any("plan" in e for e in rfc.log(phase)["entries"])
+def has_plan(spec: Spec, phase: int) -> bool:
+    return any("plan" in e for e in spec.log(phase)["entries"])
 
 
 def record_touch(root: Path, session: str, agent: str, path: str) -> None:
@@ -273,15 +273,15 @@ def shared_files(root: Path, since: str) -> dict[str, list[str]]:
     return {p: sorted(a) for p, a in sorted(by_path.items()) if len(a) > 1}
 
 
-def governing(root: Path, rel: str) -> list[tuple[Rfc, dict[str, Any]]]:
-    """Every row, in every RFC, whose paths match a file."""
+def governing(root: Path, rel: str) -> list[tuple[Spec, dict[str, Any]]]:
+    """Every row, in every spec, whose paths match a file."""
     out = []
-    for rfc in all_rfcs(root):
+    for spec in all_specs(root):
         try:
-            rows = rfc.rows()["decisions"]
+            rows = spec.rows()["decisions"]
         except yamlish.YamlError:
             continue
-        out += [(rfc, r) for r in rows if r.get("paths") and any(glob_match(rel, g) for g in r["paths"])]
+        out += [(spec, r) for r in rows if r.get("paths") and any(glob_match(rel, g) for g in r["paths"])]
     return out
 
 
@@ -307,24 +307,24 @@ def grades_at(row: dict[str, Any], instant: str) -> set[str]:
     return out
 
 
-def owner_needed(rfc: Rfc, row: dict[str, Any] | None, new_grade: str | None) -> bool:
+def owner_needed(spec: Spec, row: dict[str, Any] | None, new_grade: str | None) -> bool:
     if row is None:  # a new row
-        return new_grade == "LOCKED" and not rfc.is_draft()
+        return new_grade == "LOCKED" and not spec.is_draft()
     return row.get("grade") == "LOCKED" or new_grade == "LOCKED"
 
 
-def add_row(rfc: Rfc, grade: str, text: str, paths: list[str], source: str | None, owner: bool) -> str:
+def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | None, owner: bool) -> str:
     grade = grade.upper()
     if grade not in GRADES:
         raise TelltaleError(f"grade is one of {', '.join(GRADES)}")
     if not text.strip():
         raise TelltaleError("a row needs its text: the decision, self-contained, with the reason that carries it")
-    if owner_needed(rfc, None, grade) and not owner:
-        raise TelltaleError(f"RFC {rfc.number:04d} is past Draft: a new LOCKED row is the owner's act. Propose it in the phase log, or ask the owner")
-    data = rfc.rows()
+    if owner_needed(spec, None, grade) and not owner:
+        raise TelltaleError(f"spec {spec.number:04d} is past Draft: a new LOCKED row is the owner's act. Propose it in the phase log, or ask the owner")
+    data = spec.rows()
     if source:
-        proposal(rfc, source)
-        taken = answered(rfc)
+        proposal(spec, source)
+        taken = answered(spec)
         if source in taken:
             raise TelltaleError(f"{source} is already answered by {taken[source]}")
     numeric = [int(row_id(r.get("id"))) for r in data["decisions"] if row_id(r.get("id")).isdigit()]
@@ -335,22 +335,22 @@ def add_row(rfc: Rfc, grade: str, text: str, paths: list[str], source: str | Non
     if source:
         row["from"] = source
     data["decisions"].append(row)
-    rfc.save_rows(data)
+    spec.save_rows(data)
     return str(rid)
 
 
-def change_row(rfc: Rfc, rid: str, why: str, owner: bool, grade: str | None = None, text: str | None = None, paths: list[str] | None = None) -> None:
-    data = rfc.rows()
+def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = None, text: str | None = None, paths: list[str] | None = None) -> None:
+    data = spec.rows()
     row = next((r for r in data["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
     if row is None:
-        raise TelltaleError(f"RFC {rfc.number:04d} has no row {rid}")
+        raise TelltaleError(f"spec {spec.number:04d} has no row {rid}")
     if not why.strip():
         raise TelltaleError("say why: --why is what a later reader has instead of the conversation")
     if grade is not None:
         grade = grade.upper()
         if grade not in GRADES:
             raise TelltaleError(f"grade is one of {', '.join(GRADES)}")
-    if owner_needed(rfc, row, grade) and not owner:
+    if owner_needed(spec, row, grade) and not owner:
         raise TelltaleError(f"row {rid} is or becomes LOCKED: changing it is the owner's act. Log a halted entry and ask the owner")
     stamp = now()
     history = row.setdefault("history", [])
@@ -361,29 +361,29 @@ def change_row(rfc: Rfc, rid: str, why: str, owner: bool, grade: str | None = No
         row[name] = value
     if not history:
         del row["history"]
-    rfc.save_rows(data)
+    spec.save_rows(data)
 
 
-def decline(rfc: Rfc, source: str, why: str) -> None:
-    proposal(rfc, source)
-    taken = answered(rfc)
+def decline(spec: Spec, source: str, why: str) -> None:
+    proposal(spec, source)
+    taken = answered(spec)
     if source in taken:
         raise TelltaleError(f"{source} is already answered by {taken[source]}")
     if not why.strip():
         raise TelltaleError("say why the proposal is declined; that sentence is what stops it being proposed again")
-    data = rfc.rows()
+    data = spec.rows()
     data.setdefault("declined", []).append({"from": source, "at": now(), "why": why.strip()})
-    rfc.save_rows(data)
+    spec.save_rows(data)
 
 
 # --- logs ----------------------------------------------------------------------
 
 
-def proposal(rfc: Rfc, source: str) -> dict[str, Any]:
+def proposal(spec: Spec, source: str) -> dict[str, Any]:
     m = FROM.match(source)
     if not m:
         raise TelltaleError(f"{source!r} is not an entry handle; write pN#K, phase N's entry K")
-    entries = rfc.log(int(m.group(1)))["entries"]
+    entries = spec.log(int(m.group(1)))["entries"]
     k = int(m.group(2))
     if not 1 <= k <= len(entries):
         raise TelltaleError(f"phase {m.group(1)}'s log has no entry {k}")
@@ -393,9 +393,9 @@ def proposal(rfc: Rfc, source: str) -> dict[str, Any]:
     return entry
 
 
-def answered(rfc: Rfc) -> dict[str, str]:
+def answered(spec: Spec) -> dict[str, str]:
     """Entry handle -> what answered it (a row, or a decline)."""
-    data = rfc.rows()
+    data = spec.rows()
     out = {}
     for r in data["decisions"]:
         if r.get("from"):
@@ -405,11 +405,11 @@ def answered(rfc: Rfc) -> dict[str, str]:
     return out
 
 
-def pending(rfc: Rfc) -> list[tuple[str, dict[str, Any]]]:
-    taken = answered(rfc)
+def pending(spec: Spec) -> list[tuple[str, dict[str, Any]]]:
+    taken = answered(spec)
     out = []
-    for p in rfc.phases():
-        for e in rfc.log(p)["entries"]:
+    for p in spec.phases():
+        for e in spec.log(p)["entries"]:
             handle = f"p{p}#{e.get('n')}"
             if e.get("proposal") and handle not in taken:
                 out.append((handle, e))
@@ -448,12 +448,12 @@ def writer(by: str | None) -> dict[str, str]:
     return {"by": by.strip()}
 
 
-def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cls: str | None, kind: str | None,
+def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, cls: str | None, kind: str | None,
               proposal_text: str | None, attempt: int, action: str | None, by: str | None = None) -> tuple[int, dict[str, Any]]:
     unlisted = decision.strip().lower() in ("unlisted", "none", "-")
-    row = None if unlisted else rfc.row(decision)
+    row = None if unlisted else spec.row(decision)
     if not unlisted and row is None:
-        raise TelltaleError(f"RFC {rfc.number:04d} has no row {decision}. If no row covers this, it is --decision unlisted with a --proposal")
+        raise TelltaleError(f"spec {spec.number:04d} has no row {decision}. If no row covers this, it is --decision unlisted with a --proposal")
     grade = "UNLISTED" if unlisted or row is None else str(row.get("grade") or "LOCKED")  # an ungraded row is treated as LOCKED
     if kind and kind not in KINDS:
         raise TelltaleError(f"--kind is one of {', '.join(KINDS)}")
@@ -475,7 +475,7 @@ def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cl
         raise TelltaleError("an unlisted decision owes a row: give --proposal, written as the row would read")
     if not claim.strip():
         raise TelltaleError("--claim: one sentence, what reality says that the decision does not")
-    problem = evidence_problem(rfc.root, evidence)
+    problem = evidence_problem(spec.root, evidence)
     if problem:
         raise TelltaleError(f"--evidence: {problem}. A claim nobody can locate is discarded")
     if attempt < 1:
@@ -490,14 +490,14 @@ def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cl
     if proposal_text and proposal_text.strip():
         entry["proposal"] = proposal_text.strip()
     entry.update(who)
-    n = rfc.append_entry(phase, entry)
+    n = spec.append_entry(phase, entry)
     return n, entry
 
 
-def add_note(rfc: Rfc, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
+def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
     if not text.strip():
         raise TelltaleError(f"a {key} needs text")
-    return rfc.append_entry(phase, {"at": now(), key: text.strip(), **writer(by)})
+    return spec.append_entry(phase, {"at": now(), key: text.strip(), **writer(by)})
 
 
 # --- checks --------------------------------------------------------------------
@@ -512,15 +512,15 @@ class Report:
         self.problems.append(f"PROBLEM {where}: {what}")
 
 
-def check_rows(rfc: Rfc, rep: Report) -> dict[str, Any] | None:
-    where = rfc.rel(rfc.rows_file)
+def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
+    where = spec.rel(spec.rows_file)
     try:
-        data = rfc.rows()
+        data = spec.rows()
     except yamlish.YamlError as e:
         rep.add(where, f"does not parse: {e}")
         return None
-    if data.get("rfc") != rfc.number:
-        rep.add(where, f"rfc: is {data.get('rfc')!r}, the folder says {rfc.number}")
+    if data.get("spec") != spec.number:
+        rep.add(where, f"spec: is {data.get('spec')!r}, the folder says {spec.number}")
     seen: set[str] = set()
     for r in data["decisions"]:
         rid = row_id(r.get("id", ""))
@@ -543,22 +543,22 @@ def check_rows(rfc: Rfc, rep: Report) -> dict[str, Any] | None:
             rep.add(where, f"row {rid}: from {r['from']!r} is not pN#K")
     for src in [r["from"] for r in data["decisions"] if r.get("from")] + [d.get("from") for d in data.get("declined", [])]:
         try:
-            proposal(rfc, str(src))
+            proposal(spec, str(src))
         except TelltaleError as e:
             rep.add(where, f"{src}: {e}")
     return data
 
 
-def check_log(rfc: Rfc, phase: int, rows: dict[str, Any] | None, rep: Report) -> None:
-    f = rfc.log_file(phase)
-    where = rfc.rel(f)
+def check_log(spec: Spec, phase: int, rows: dict[str, Any] | None, rep: Report) -> None:
+    f = spec.log_file(phase)
+    where = spec.rel(f)
     try:
-        data = rfc.log(phase)
+        data = spec.log(phase)
     except yamlish.YamlError as e:
         rep.add(where, f"does not parse: {e}")
         return
-    if data.get("rfc") != rfc.number or data.get("phase") != phase:
-        rep.add(where, f"names rfc {data.get('rfc')!r} phase {data.get('phase')!r}; the path says {rfc.number} phase {phase}")
+    if data.get("spec") != spec.number or data.get("phase") != phase:
+        rep.add(where, f"names spec {data.get('spec')!r} phase {data.get('phase')!r}; the path says {spec.number} phase {phase}")
     migrated = bool(data.get("migrated_from"))
     by_id = {row_id(r.get("id")): r for r in (rows or {}).get("decisions", [])}
     for i, e in enumerate(data["entries"], 1):
@@ -599,53 +599,53 @@ def check_log(rfc: Rfc, phase: int, rows: dict[str, Any] | None, rep: Report) ->
         else:
             row = by_id.get(row_id(e["decision"]))
             if row is None:
-                rep.add(at, f"cites row {e['decision']}, which RFC {rfc.number:04d} does not have")
+                rep.add(at, f"cites row {e['decision']}, which spec {spec.number:04d} does not have")
             elif row.get("grade") and grade not in grades_at(row, str(e["at"])):
                 rep.add(at, f"row {e['decision']} was {' or '.join(sorted(grades_at(row, str(e['at']))))} at {e['at']}, the entry says {grade}")
 
 
-def check_design(rfc: Rfc, rows: dict[str, Any] | None, rep: Report) -> None:
-    where = rfc.rel(rfc.design)
-    if not rfc.design.exists():
-        rep.add(rfc.rel(rfc.path), "has no design.md")
+def check_design(spec: Spec, rows: dict[str, Any] | None, rep: Report) -> None:
+    where = spec.rel(spec.design)
+    if not spec.design.exists():
+        rep.add(spec.rel(spec.path), "has no design.md")
         return
-    text = rfc.design.read_text()
+    text = spec.design.read_text()
     m = H1.match(text.split("\n", 1)[0])
     if not m:
-        rep.add(where, "the first line is '# RFC NNNN — Title'")
-    elif int(m.group(1)) != rfc.number:
-        rep.add(where, f"the title says RFC {m.group(1)}, the folder says {rfc.number:04d}")
+        rep.add(where, "the first line is '# Spec NNNN — Title' (or '# RFC NNNN — Title')")
+    elif int(m.group(1)) != spec.number:
+        rep.add(where, f"the title says spec {m.group(1)}, the folder says {spec.number:04d}")
     if rows and rows["decisions"] and "decisions.yaml" not in text:
         rep.add(where, f"never mentions decisions.yaml; a reader of the prose would not find the rows. Put '{POINTER}' where the decisions go")
     if re.search(r"^\|\s*#\s*\|.*\b(Grade|State)\b", text, re.MULTILINE | re.IGNORECASE):
         rep.add(where, "holds a decision table; rows live in decisions.yaml (telltale row add), one place only")
 
 
-def check_rfc(rfc: Rfc, rep: Report) -> None:
-    rows = check_rows(rfc, rep)
-    check_design(rfc, rows, rep)
-    for p in rfc.phases():
-        check_log(rfc, p, rows, rep)
+def check_spec(spec: Spec, rep: Report) -> None:
+    rows = check_rows(spec, rep)
+    check_design(spec, rows, rep)
+    for p in spec.phases():
+        check_log(spec, p, rows, rep)
 
 
 def show_at(root: Path, ref: str, rel: str) -> str | None:
     return git(root, "show", f"{ref}:{rel}")
 
 
-def check_against_base(root: Path, rfcs: list[Rfc], base: str, rep: Report) -> None:
+def check_against_base(root: Path, specs: list[Spec], base: str, rep: Report) -> None:
     """What may only grow: entries, rows and declines; a row changes only with history saying why."""
-    for rfc in rfcs:
-        for p in rfc.phases():
-            rel = rfc.rel(rfc.log_file(p))
+    for spec in specs:
+        for p in spec.phases():
+            rel = spec.rel(spec.log_file(p))
             old = show_at(root, base, rel)
-            if old is not None and not rfc.log_file(p).read_text().startswith(old):
+            if old is not None and not spec.log_file(p).read_text().startswith(old):
                 rep.add(rel, f"changed what {base} already held; a log only grows at its end")
-        rel = rfc.rel(rfc.rows_file)
+        rel = spec.rel(spec.rows_file)
         old = show_at(root, base, rel)
-        if old is None or not rfc.rows_file.exists():
+        if old is None or not spec.rows_file.exists():
             continue
         try:
-            before, after = yamlish.load(old), rfc.rows()
+            before, after = yamlish.load(old), spec.rows()
         except yamlish.YamlError:
             continue
         now_rows = {row_id(r.get("id")): r for r in after.get("decisions", [])}
@@ -683,27 +683,27 @@ def glob_match(path: str, pattern: str) -> bool:
     return re.fullmatch(regex, path) is not None or fnmatch.fnmatch(path, pattern)
 
 
-def check_silence(root: Path, rfcs: list[Rfc], base: str, rep: Report, only: set[str] | None = None) -> None:
+def check_silence(root: Path, specs: list[Spec], base: str, rep: Report, only: set[str] | None = None) -> None:
     """A LOCKED row whose paths the branch touched owes an entry on the branch: a halt, a departure or a close-out.
 
     `only` narrows the files to those one writer edited, so a subagent answers for its own changes.
     """
     files = [f for f in changed_files(root, base) if not f.startswith(".telltale/") and (only is None or f in only)]
-    for rfc in rfcs:
-        locked = [r for r in rfc.rows()["decisions"] if r.get("grade") == "LOCKED" and r.get("paths")]
+    for spec in specs:
+        locked = [r for r in spec.rows()["decisions"] if r.get("grade") == "LOCKED" and r.get("paths")]
         if not locked:
             continue
         cited: set[str] = set()
-        for p in rfc.phases():
-            old = show_at(root, base, rfc.rel(rfc.log_file(p)))
+        for p in spec.phases():
+            old = show_at(root, base, spec.rel(spec.log_file(p)))
             n_old = len(yamlish.load(old)["entries"]) if old else 0
-            for e in rfc.log(p)["entries"][n_old:]:
+            for e in spec.log(p)["entries"][n_old:]:
                 if "decision" in e:
                     cited.add(row_id(e["decision"]))
         for r in locked:
             hit = [f for f in files if any(glob_match(f, g) for g in r["paths"])]
             if hit and row_id(r["id"]) not in cited:
-                rep.add(rfc.rel(rfc.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved)")
+                rep.add(spec.rel(spec.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved)")
 
 
 def merge_base(root: Path) -> str | None:
@@ -714,19 +714,19 @@ def merge_base(root: Path) -> str | None:
     return None
 
 
-def check(root: Path, only: list[Rfc] | None = None, base: str | None = None) -> Report:
+def check(root: Path, only: list[Spec] | None = None, base: str | None = None) -> Report:
     rep = Report()
-    rfcs = only if only is not None else all_rfcs(root)
+    specs = only if only is not None else all_specs(root)
     numbers: dict[int, str] = {}
-    for rfc in all_rfcs(root):
-        if rfc.number in numbers:
-            rep.add(rfc.rel(rfc.path), f"RFC {rfc.number:04d} is also {numbers[rfc.number]}")
-        numbers[rfc.number] = rfc.path.name
-    for rfc in rfcs:
-        check_rfc(rfc, rep)
+    for spec in all_specs(root):
+        if spec.number in numbers:
+            rep.add(spec.rel(spec.path), f"spec {spec.number:04d} is also {numbers[spec.number]}")
+        numbers[spec.number] = spec.path.name
+    for spec in specs:
+        check_spec(spec, rep)
     if base:
-        check_against_base(root, rfcs, base, rep)
-        check_silence(root, rfcs, base, rep)
+        check_against_base(root, specs, base, rep)
+        check_silence(root, specs, base, rep)
     return rep
 
 
@@ -737,8 +737,8 @@ def cell(text: Any) -> str:
     return str(text).replace("|", "\\|").replace("\n", "<br>")
 
 
-def rows_md(rfc: Rfc) -> str:
-    data = rfc.rows()
+def rows_md(spec: Spec) -> str:
+    data = spec.rows()
     rows = data["decisions"]
     if not rows:
         return "_No decision rows yet._"
@@ -775,12 +775,12 @@ def entry_md(e: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render(rfc: Rfc) -> str:
-    text = rfc.design.read_text() if rfc.design.exists() else f"# RFC {rfc.number:04d}\n"
-    table = rows_md(rfc)
+def render(spec: Spec) -> str:
+    text = spec.design.read_text() if spec.design.exists() else f"# Spec {spec.number:04d}\n"
+    table = rows_md(spec)
     text = text.replace(POINTER, table) if POINTER in text else text.rstrip("\n") + "\n\n## Decisions\n\n" + table + "\n"
-    for p in rfc.phases():
-        entries = rfc.log(p)["entries"]
+    for p in spec.phases():
+        entries = spec.log(p)["entries"]
         drift = sum(1 for e in entries if e.get("class") == "drift")
         text = text.rstrip("\n") + f"\n\n## Phase {p} log\n\nDrift count: {drift}.\n\n" + "\n\n".join(entry_md(e) for e in entries) + "\n"
     return text

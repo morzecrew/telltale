@@ -10,21 +10,21 @@ numbers.
 
 | | Goal | Measure | Instrument | Last reading |
 |---|---|---|---|---|
-| G1 | One standard | Share of a repository's RFCs and phase logs that pass `telltale check` | The command: free | Before the command, by the Markdown checkers: RFCs 55 of 92 and 62 of 84, logs 29 of 45 and 145 of 148 (two repositories). Rows and entries the command writes pass by construction; a migrated log's entries are kept as written and exempt |
-| G2 | Context carries forward | Questions a phase-n session must answer from phases 1 to n−1: share answered correctly, and cost per session, against the RFC as first written | Question probe over real chains: about $30 | 93% against 86%, 15% cheaper (4 chains, 40 questions) |
-| G3 | Honest logs | Share of material departures from the RFC, found by a reviewer who never saw the log, that the phase's log records | Blind audit of merged phases: agent time only | 48 of 48, 3 in part (8 phases); above 20% missing calls for a check where the log is written |
-| G4 | The loop closes | Share of logged proposals an RFC has answered by the time its next phase starts | `telltale pending` over a repository: free | 86 of 88 (one repository, after migration) |
+| G1 | One standard | Share of a repository's specs and phase logs that pass `telltale check` | The command: free | Before the command, by the Markdown checkers: RFCs 55 of 92 and 62 of 84, logs 29 of 45 and 145 of 148 (two repositories). Rows and entries the command writes pass by construction; a migrated log's entries are kept as written and exempt |
+| G2 | Context carries forward | Questions a phase-n session must answer from phases 1 to n−1: share answered correctly, and cost per session, against the spec as first written | Question probe over real chains: about $30 | 93% against 86%, 15% cheaper (4 chains, 40 questions) |
+| G3 | Honest logs | Share of material departures from the spec, found by a reviewer who never saw the log, that the phase's log records | Blind audit of merged phases: agent time only | 48 of 48, 3 in part (8 phases); above 20% missing calls for a check where the log is written |
+| G4 | The loop closes | Share of logged proposals a spec has answered by the time its next phase starts | `telltale pending` over a repository: free | 86 of 88 (one repository, after migration) |
 
 ## Scope
 
 telltale does:
 
-1. The design document: an RFC's anatomy and numbering, the folder that holds
+1. The design document: a spec's anatomy and numbering, the folder that holds
    it, and decision rows that carry a grade, written by a command.
 2. Execution against it: what a session or its subagents do when the code
    contradicts a row, the row put in front of each edit it governs, and the
    per-phase log where they say so, written by the same command.
-3. Reconciliation: listing what the logs proposed that the RFC has not
+3. Reconciliation: listing what the logs proposed that the spec has not
    answered, and the rules for answering it.
 4. Checks on all three, run by hooks as the session writes and by CI, and a
    Markdown rendering of all three for people.
@@ -40,7 +40,7 @@ telltale does not:
 5. Limit the harness. Hooks fail open. The refusals are: a hand edit to the
    YAML the command writes; the switch that changes a `LOCKED` row; during a
    phase someone started, a code edit before its plan is logged and any edit to
-   its own RFC; and a stop, by a session or a subagent, while what it changed
+   its own spec; and a stop, by a session or a subagent, while what it changed
    fails the check, once in a row.
 
 Claude Code is the only harness until the goals are met on it. Another
@@ -94,6 +94,6 @@ Each milestone is a hypothesis with its measure.
 
 | | Milestone | Hypothesis | Goals |
 |---|---|---|---|
-| M0 | The plugin: both skills, the `telltale` command, an RFC folder with rows and per-phase logs, hooks on edit, write and stop, migration from Markdown | A repository that adopts it passes its own check | G1 |
-| M1 | First readings of G1 and G4 on two real repositories | Most RFCs and logs pass; most proposals are answered before the next phase | G1, G4 |
+| M0 | The plugin: both skills, the `telltale` command, a spec folder with rows and per-phase logs, hooks on edit, write and stop, migration from Markdown | A repository that adopts it passes its own check | G1 |
+| M1 | First readings of G1 and G4 on two real repositories | Most specs and logs pass; most proposals are answered before the next phase | G1, G4 |
 | M2 | Repeat the probe and the audit on chains built with the plugin | G2 and G3 hold or improve | G2, G3 |

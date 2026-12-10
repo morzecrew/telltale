@@ -6,7 +6,7 @@ around it.
 ## Layout
 
 ```text
-.telltale/rfcs/
+.telltale/specs/
   0014-session-storage/
     design.md          prose; edited by hand
     decisions.yaml     rows; telltale row
@@ -15,12 +15,12 @@ around it.
 ```
 
 Numbers are four digits and never reused or renumbered; the folder's number and
-the `# RFC NNNN — Title` line agree (`telltale check` says when they do not).
+the `# Spec NNNN — Title` line (a migrated one keeps `# RFC NNNN — Title`) agree (`telltale check` says when they do not).
 `telltale list` is the index: there is no index file to keep in step.
 
 Statuses, on the `- **Status:**` line of `design.md`, annotated freely:
 
-- 📝 **Draft** — proposed, not started (a "design locked, demand-gated" RFC is still Draft)
+- 📝 **Draft** — proposed, not started (a "design locked, demand-gated" spec is still Draft)
 - 🚧 **In progress** — partially shipped
 - ✅ **Complete** — fully shipped
 - ❌ **Rejected / withdrawn** — keep the folder; a recorded rejection prevents re-litigating
@@ -39,7 +39,7 @@ Whether `.telltale/` is committed or ignored is the owner's call. Never edit
 ## B — Update after work ships
 
 1. Update the `Status` line in `design.md`, annotated with what shipped and when ("Shipped 2026-06-29: …; only P3 remains").
-2. What execution found is in the phase logs, and reaches the RFC as rows: workflow C. Do not restate a log's narrative in the prose; the two will disagree later.
+2. What execution found is in the phase logs, and reaches the spec as rows: workflow C. Do not restate a log's narrative in the prose; the two will disagree later.
 3. Rejected designs get ❌ and stay.
 
 ## C — Reconcile a phase's proposals

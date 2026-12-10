@@ -3,12 +3,12 @@
   "owner": {
     "name": "morzecrew"
   },
-  "description": "telltale: graded RFCs and per-phase execution logs for Claude Code.",
+  "description": "telltale: graded specs and per-phase execution logs for Claude Code.",
   "plugins": [
     {
       "name": "telltale",
       "source": "./plugin",
-      "description": "Graded RFCs and per-phase execution logs an agent writes through a command, checked by hooks and folded back into the RFC."
+      "description": "Graded specs and per-phase execution logs an agent writes through a command, checked by hooks and folded back into the spec."
     }
   ]
 }

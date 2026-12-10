@@ -24,7 +24,7 @@ class Repo(unittest.TestCase):
         self.ok("new", "Sessions in Redis")
         self.ok("row", "add", "1", "--grade", "LOCKED", "--text", "Sessions live in Redis.", "--path", "src/**")
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "The TTL is 30 minutes.")
-        self.folder = next((self.root / ".telltale" / "rfcs").iterdir())
+        self.folder = next((self.root / ".telltale" / "specs").iterdir())
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -46,10 +46,10 @@ class Repo(unittest.TestCase):
 class Writing(Repo):
     def test_new_numbers_and_points_the_prose_at_the_rows(self) -> None:
         design = (self.folder / "design.md").read_text()
-        self.assertTrue(design.startswith("# RFC 0001 — Sessions in Redis"))
+        self.assertTrue(design.startswith("# Spec 0001 — Sessions in Redis"))
         self.assertIn("decisions.yaml", design)
         self.ok("new", "Second")
-        self.assertTrue((self.root / ".telltale" / "rfcs" / "0002-second" / "design.md").exists())
+        self.assertTrue((self.root / ".telltale" / "specs" / "0002-second" / "design.md").exists())
 
     def test_an_entry_gets_the_rows_grade_the_instant_and_the_action_the_grade_allows(self) -> None:
         self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "the client sets 60", "--evidence", "src/store.py:2")
@@ -129,7 +129,7 @@ class Checks(Repo):
         done = telltale(self.root, "check", *args)
         return [line for line in done.stdout.splitlines() if line.startswith("PROBLEM")]
 
-    def test_a_clean_rfc_passes(self) -> None:
+    def test_a_clean_spec_passes(self) -> None:
         self.assertEqual(self.problems(), [])
 
     def test_a_decision_table_in_the_prose_is_a_problem(self) -> None:
@@ -179,7 +179,7 @@ class Phases(Repo):
     def test_start_status_done_and_the_short_forms(self) -> None:
         self.assertIn("no active phase", self.ok("status"))
         out = self.ok("start", "1", "p1")
-        self.assertIn("active: phase 1 of RFC 0001", out)
+        self.assertIn("active: phase 1 of spec 0001", out)
         self.assertIn("[src/**]", out)
         self.ok("log", "plan", "store.py only; row 1 governs it")
         self.ok("log", "add", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", "README.md", "--by", "agent-7")
@@ -187,20 +187,20 @@ class Phases(Repo):
         entries = self.log()
         self.assertEqual([("plan" in e, e.get("by")) for e in entries], [(True, None), (False, "agent-7"), (False, "agent-7")])
         self.assertIn("plan logged", self.ok("status"))
-        self.assertIn("done: phase 1 of RFC 0001, 3 entries", self.ok("done"))
+        self.assertIn("done: phase 1 of spec 0001, 3 entries", self.ok("done"))
         self.assertIn("no active phase", self.ok("status"))
-        self.assertIn("name the RFC and phase", self.refused("log", "note", "x"))
+        self.assertIn("name the spec and phase", self.refused("log", "note", "x"))
         self.assertIn("**1. Plan**: store.py only", self.ok("render", "1"))
 
-    def test_a_phase_never_edits_its_rfc(self) -> None:
+    def test_a_phase_never_edits_its_spec(self) -> None:
         self.ok("start", "1", "p1")
         for args in (("row", "add", "1", "--grade", "ASSUMED", "--text", "t"), ("row", "grade", "1", "2", "OPEN", "--why", "w"),
                      ("row", "amend", "1", "2", "--text", "t", "--why", "w")):
-            self.assertIn("a phase never edits its RFC", self.refused(*args))
+            self.assertIn("a phase never edits its spec", self.refused(*args))
         self.ok("done")
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "t")
 
-    def test_done_refuses_while_the_rfc_fails_its_check(self) -> None:
+    def test_done_refuses_while_the_spec_fails_its_check(self) -> None:
         commit_all(self.root, "base")
         git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
         self.ok("start", "1", "p1")

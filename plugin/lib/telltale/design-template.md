@@ -1,9 +1,9 @@
-# RFC NNNN — <Title>
+# Spec NNNN — <Title>
 
 - **Status:** 📝 Draft
-- **Scope:** <One dense paragraph: what this RFC covers and what it deliberately
+- **Scope:** <One dense paragraph: what this spec covers and what it deliberately
   does not; modules touched; contract changes, or "no contract changes".>
-- **Related:** <Paths into the repository, other RFCs by number, prior art.>
+- **Related:** <Paths into the repository, other specs by number, prior art.>
 
 ---
 

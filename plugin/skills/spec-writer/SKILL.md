@@ -1,11 +1,11 @@
 ---
-name: rfc-writer
-description: Use when asked to write an RFC, design proposal, design doc, technical spec, or architecture proposal; to record a decision and the alternatives it beat before building; to answer the proposals a phase log made; or to update an RFC's status after shipping. Not for user-facing documentation.
+name: spec-writer
+description: Use when asked to write a spec, design proposal, design doc, technical spec, or architecture proposal; to record a decision and the alternatives it beat before building; to answer the proposals a phase log made; or to update a spec's status after shipping. Not for user-facing documentation.
 ---
 
-# RFC authoring and reconciliation
+# Spec authoring and reconciliation
 
-An RFC captures a design before (or while) it is built: the problem, the current
+A spec captures a design before (or while) it is built: the problem, the current
 state of the code, the graded decisions with their rationale, and what is
 deliberately out of scope. It exists so decisions survive context loss, so a
 picked-up design is one small change, and so rejected alternatives stay
@@ -14,13 +14,13 @@ phase of it: write for that reader.
 
 ## The mechanical half is a command
 
-An RFC is a folder, `.telltale/rfcs/NNNN-slug/`:
+A spec is a folder, `.telltale/specs/NNNN-slug/`:
 
 | File | Holds | Written by |
 |---|---|---|
 | `design.md` | the prose: header, motivation, current state, design, phasing | you, by hand |
 | `decisions.yaml` | the graded rows, append-only, with each change's history | `telltale row` |
-| `phases/pN.yaml` | what phase N found, entry by entry | `telltale log` (`flag-dont-flip`) |
+| `phases/pN.yaml` | what phase N found, entry by entry | `telltale log` (`spec-log`) |
 
 ```bash
 telltale new "Title"                                  # next number, folder, design.md from the template
@@ -32,7 +32,7 @@ telltale check                                        # every rule the hooks app
 ```
 
 Hand edits to the YAML are refused; the command keeps it valid and append-only.
-Numbering, folders, and the RFC list are the command's; what follows is what no
+Numbering, folders, and the spec list are the command's; what follows is what no
 command decides. Section anatomy and prose style:
 [references/authoring.md](references/authoring.md); the procedures:
 [references/workflows.md](references/workflows.md).
@@ -41,13 +41,13 @@ command decides. Section anatomy and prose style:
 
 | Grade | Meaning | What it asks of an executor |
 |---|---|---|
-| `LOCKED` | Settled. Reopening is expensive, or the consequences reach beyond this RFC. | Halt on conflict and surface it. The owner decides. |
+| `LOCKED` | Settled. Reopening is expensive, or the consequences reach beyond this spec. | Halt on conflict and surface it. The owner decides. |
 | `ASSUMED` | Believed correct, not load-bearing. | Depart if building proves it wrong, and log the departure. |
 | `OPEN` | Deliberately delegated to implementation. | Decide it, and log the decision with its rationale. |
 
 **Grade honestly — most rows are `ASSUMED`.** `LOCKED` is not a way of saying "I
 mean it". Routine halts get waved through, which costs the one signal the grade
-exists to send. Once an RFC is past Draft, adding, regrading or amending a
+exists to send. Once a spec is past Draft, adding, regrading or amending a
 `LOCKED` row is the owner's act; the command refuses it from a session.
 
 **`OPEN` is not the same as leaving a row out.** An absent row records nothing:
@@ -76,8 +76,8 @@ telltale row decline 14 --from p2#5 --why "..."
 
 - **An accepted row carries `--from`.** It is what makes the row credible: it was forced by contact with the code. `pending` matches on it exactly.
 - **Rows are never removed or renumbered.** A reversed decision gets a new row naming the one it supersedes; the old row's text stays.
-- **Never amend the prose to match what was built.** An RFC visibly out of date tells the reader to check; a quietly retrofitted one does not. What changed lives in the rows and the logs.
-- **Fold accepted rows in before the next phase starts.** A session given the updated RFC answered 93% of phase questions correctly against 86% with the RFC as first written, and the raw logs added nothing on top: the rows are how context carries forward.
+- **Never amend the prose to match what was built.** A spec visibly out of date tells the reader to check; a quietly retrofitted one does not. What changed lives in the rows and the logs.
+- **Fold accepted rows in before the next phase starts.** A session given the updated spec answered 93% of phase questions correctly against 86% with the spec as first written, and the raw logs added nothing on top: the rows are how context carries forward.
 
 ## References
 
@@ -86,4 +86,4 @@ telltale row decline 14 --from p2#5 --why "..."
 
 ## Related skills
 
-- `flag-dont-flip` — executes a phase against the grades and writes the log whose proposals this skill answers.
+- `spec-log` — executes a phase against the grades and writes the log whose proposals this skill answers.

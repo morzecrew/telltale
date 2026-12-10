@@ -1,6 +1,6 @@
-"""telltale migrate: rfcs/NNNN-*.md and logs/rfc-NNNN-pN.md into .telltale/rfcs/.
+"""telltale migrate: rfcs/NNNN-*.md and logs/rfc-NNNN-pN.md into .telltale/specs/.
 
-Each RFC becomes a folder: design.md holds its Markdown with the decision
+Each RFC becomes a spec folder: design.md holds its Markdown with the decision
 table's rows taken out, decisions.yaml holds the rows, and each phase log
 logs/rfc-NNNN-pN.md becomes phases/pN.yaml, its divergence blocks as entries
 and its prose as notes. No sentence is rewritten. Other logs and the other
@@ -369,21 +369,21 @@ def run(root: Path, dry_run: bool = False) -> int:
         print("nothing to migrate: no rfcs/ or rfc/ directory holding NNNN-*.md")
         return 0
     rfc_files = sorted(p for p in src.iterdir() if p.is_file() and RFC_NAME.match(p.name))
-    have = {r.number for r in core.all_rfcs(root)}
+    have = {r.number for r in core.all_specs(root)}
     clash = [p.name for p in rfc_files if int(p.name[:4]) in have]
     if clash:
-        print(f"telltale: .telltale/rfcs/ already holds {', '.join(clash[:5])}; nothing moved")
+        print(f"telltale: .telltale/specs/ already holds {', '.join(clash[:5])}; nothing moved")
         return 1
-    folder = {int(p.name[:4]): f".telltale/rfcs/{p.stem}" for p in rfc_files}
+    folder = {int(p.name[:4]): f".telltale/specs/{p.stem}" for p in rfc_files}
     moves: dict[str, str] = {}
     for p in rfc_files:
         moves[str(p.relative_to(root))] = folder[int(p.name[:4])] + "/design.md"
     for p in sorted(src.rglob("*")):
         rel = str(p.relative_to(root))
         if p.is_file() and rel not in moves:
-            moves[rel] = ".telltale/rfcs/" + str(p.relative_to(src))
+            moves[rel] = ".telltale/specs/" + str(p.relative_to(src))
     logs = root / "logs"
-    dirs = {str(src.relative_to(root)) + "/": ".telltale/rfcs/"}
+    dirs = {str(src.relative_to(root)) + "/": ".telltale/specs/"}
     if logs.is_dir():
         dirs["logs/"] = ".telltale/logs/"
     phase_logs: dict[str, tuple[int, int]] = {}
@@ -405,8 +405,8 @@ def run(root: Path, dry_run: bool = False) -> int:
     files_only = dict(moves)
     moves.update(dirs)
     writes: dict[str, str | bytes] = {}
-    stats = {"rfcs": 0, "rows": 0, "phase_logs": 0, "entries": 0, "from": 0, "other_files": 0, "relinked": 0}
-    rows_by_rfc: dict[int, dict[str, Any]] = {}
+    stats = {"specs": 0, "rows": 0, "phase_logs": 0, "entries": 0, "from": 0, "other_files": 0, "relinked": 0}
+    rows_by_spec: dict[int, dict[str, Any]] = {}
     original: dict[int, list[str]] = {}
     for p in rfc_files:
         n = int(p.name[:4])
@@ -417,24 +417,24 @@ def run(root: Path, dry_run: bool = False) -> int:
         doc = parse_md(text)
         rows = rows_of(doc)
         writes[new] = render_md(doc, decisions_inline=False) if rows else text
-        rows_by_rfc[n] = {"rfc": n, "decisions": rows}
+        rows_by_spec[n] = {"spec": n, "decisions": rows}
         original[n] = [str(r.get("text", "")) for r in rows_of(parse_md(p.read_text()))]
-        stats["rfcs"] += 1
+        stats["specs"] += 1
         stats["rows"] += len(rows)
     for rel, (n, ph) in phase_logs.items():
         entries = log_entries(mentions(relink((root / rel).read_text(), "logs", str(Path(moves[rel]).parent), moves), moves))
-        writes[moves[rel]] = yamlish.dump({"rfc": n, "phase": ph, "migrated_from": rel, "entries": entries})
+        writes[moves[rel]] = yamlish.dump({"spec": n, "phase": ph, "migrated_from": rel, "entries": entries})
         stats["phase_logs"] += 1
         stats["entries"] += len(entries)
         for e in entries:
             if not e.get("proposal"):
                 continue
-            for row, said in zip(rows_by_rfc[n]["decisions"], original[n]):
+            for row, said in zip(rows_by_spec[n]["decisions"], original[n]):
                 if "from" not in row and cites(said, Path(rel).name, e):
                     row["from"] = f"p{ph}#{e['n']}"
                     stats["from"] += 1
                     break
-    for n, data in rows_by_rfc.items():
+    for n, data in rows_by_spec.items():
         writes[folder[n] + "/decisions.yaml"] = yamlish.dump(data)
     for rel, new in files_only.items():
         if new in writes:
@@ -464,7 +464,7 @@ def run(root: Path, dry_run: bool = False) -> int:
             edits[rel] = new_body
     stats["relinked"] = len(edits)
 
-    print(f"{'would migrate' if dry_run else 'migrated'}: {stats['rfcs']} RFCs ({stats['rows']} rows), "
+    print(f"{'would migrate' if dry_run else 'migrated'}: {stats["specs"]} specs ({stats['rows']} rows), "
           f"{stats['phase_logs']} phase logs ({stats['entries']} entries; {stats['from']} rows linked to the proposal they answer), "
           f"{stats['other_files']} other files moved, {stats['relinked']} files elsewhere relinked")
     if dry_run:

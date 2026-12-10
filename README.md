@@ -1,6 +1,6 @@
 # telltale
 
-A Claude Code plugin for design documents that agents execute. An RFC carries
+A Claude Code plugin for design documents that agents execute. A spec carries
 graded decision rows; each phase built from it keeps a log of every place the
 build departed from it; the author folds the accepted proposals back in as rows,
 so the next phase starts from a document that already says what the code taught.
@@ -22,7 +22,7 @@ is on the Bash tool's PATH while the plugin is enabled.
 ## Layout
 
 ```text
-.telltale/rfcs/0014-session-storage/
+.telltale/specs/0014-session-storage/
   design.md          the prose: scope, current state, design, phasing; edited by hand
   decisions.yaml     the graded rows, each change kept in its history; telltale row
   phases/p2.yaml     what phase 2 found, entry by entry; telltale log
@@ -30,13 +30,13 @@ is on the Bash tool's PATH while the plugin is enabled.
 
 ## The loop
 
-1. **Write the RFC** with the `rfc-writer` skill: `telltale new "Title"`, the
+1. **Write the spec** with the `spec-writer` skill: `telltale new "Title"`, the
    prose, then rows with `telltale row add 14 --grade ASSUMED --text "..."`. A
    value the design depends on is written out, never pointed at; a row that
    governs files names them with `--path`.
-2. **Build a phase** with the `flag-dont-flip` skill, or hand it over whole with
+2. **Build a phase** with the `spec-log` skill, or hand it over whole with
    `/telltale:run 14 p2`. `telltale start 14 p2` makes the phase active: code
-   edits wait for `telltale log plan`, the RFC is read-only until `telltale
+   edits wait for `telltale log plan`, the spec is read-only until `telltale
    done`, and every departure, open choice settled and gap filled is logged with
    `telltale log add ...`. The command copies the row's grade, stamps the
    instant, derives the action the grade allows (a `LOCKED` row halts), and
@@ -50,13 +50,13 @@ is on the Bash tool's PATH while the plugin is enabled.
 
 | Hook | When | What it does |
 |---|---|---|
-| `SessionStart` | A session opens in a repository with RFCs | One line: where the RFCs are and which commands write them. |
+| `SessionStart` | A session opens in a repository with specs | One line: where the specs are and which commands write them. |
 | `PreToolUse` | A session edits a `.telltale/**/*.yaml` file by hand, or passes `--owner` | Refuses, and names the command to use. Changing a `LOCKED` row is the owner's act. |
 | `PreToolUse` | During an active phase: a code edit before the plan is logged, or an edit to the phase's own `design.md` | Refuses, and says what to do first. |
 | `PreToolUse`, `PostToolUse` | A session or subagent first edits a file a row governs (`--path`), with an edit tool or from the shell | Puts the row and what its grade asks in front of it, once per agent. Code written from the shell before a phase's plan is sent back. |
 | `PostToolUse` | A session writes a `design.md`; during an active phase, any edit | Checks the design; a problem goes back at once. Notes which agent edited which file. |
 | `SubagentStart`, `SubagentStop` | A subagent starts or finishes during an active phase | Gives it the rows and how to log; blocks its stop once while a file it edited is governed by a `LOCKED` row no entry cites. |
-| `Stop` | The session is about to end | Checks the RFCs the branch touched: the rules, append-only against the base, and silence (a `LOCKED` row's files changed with no entry citing it). Blocks the stop once with the problems. |
+| `Stop` | The session is about to end | Checks the specs the branch touched: the rules, append-only against the base, and silence (a `LOCKED` row's files changed with no entry citing it). Blocks the stop once with the problems. |
 
 A hook that cannot run (no git, a malformed event) lets the session carry on.
 
@@ -68,7 +68,7 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
 entry numbers, and `--by` names the writer. `telltale migrate` moves a
 repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
-(`logs/rfc-NNNN-pN.md`) into `.telltale/`, word for word, rewriting links
+(`logs/rfc-NNNN-pN.md`) into `.telltale/specs/`, word for word, rewriting links
 across the tree.
 
 ## Why this shape
@@ -76,9 +76,9 @@ across the tree.
 telltale began as checks on the log traces a scenario prints. Measured against a
 plain Claude Code session, they found almost nothing the change's own tests
 missed and cost about 1.8 times as much, so they were removed. What held up was
-the document. A session about to build phase n, given the RFC with the earlier
+the document. A session about to build phase n, given the spec with the earlier
 phases' accepted proposals folded in, answered 93% of what it needed correctly
-against 86% from the RFC as first written; the raw logs on top added nothing.
+against 86% from the spec as first written; the raw logs on top added nothing.
 A blind audit of eight real phases found the logs recorded all 48 material
 departures, three only in part.
 
