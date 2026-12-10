@@ -1,4 +1,4 @@
-"""Tests for hooks/telltale.py, run the way Claude Code runs it: an event on stdin."""
+"""The hooks, fed the JSON Claude Code sends them."""
 
 from __future__ import annotations
 
@@ -9,94 +9,69 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import REPO, commit_all, git, git_repo
-
-HOOK = REPO / "plugin" / "hooks" / "telltale.py"
-
-GOOD_LOG = "# rfc-0014-p2 · x\n\n**Drift count: 0**\n"
-BAD_LOG = "# rfc-0014-p2 · x\n\n```divergence\ndecision: D-1\n```\n"
-
-
-def hook(event_name: str, event: dict) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(HOOK), event_name], input=json.dumps(event),
-                          capture_output=True, text=True, timeout=60)
+from support import HOOK, commit_all, git, git_repo, hook, telltale
 
 
 class Hooks(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         git_repo(self.root)
-        (self.root / "logs").mkdir()
-        (self.root / "README.md").write_text("x\n")
+        (self.root / "src").mkdir()
+        (self.root / "src" / "store.py").write_text("a\n")
+        for args in (("new", "Sessions"), ("row", "add", "1", "--grade", "LOCKED", "--text", "Redis.", "--path", "src/**")):
+            self.assertEqual(telltale(self.root, *args).returncode, 0)
+        self.folder = next((self.root / ".telltale" / "rfcs").iterdir())
         commit_all(self.root, "base")
+        git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def write(self, rel, text):
-        path = self.root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
+    def decision(self, done: subprocess.CompletedProcess[str]) -> str | None:
+        return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] if done.stdout.strip() else None
 
-    def edit(self, path):
-        return hook("post-edit", {"cwd": str(self.root), "tool_name": "Write",
-                                  "tool_input": {"file_path": str(path)}})
+    def test_hand_edits_to_the_yaml_are_refused_and_the_prose_is_not(self) -> None:
+        for name in ("decisions.yaml", "phases/p1.yaml"):
+            done = hook(self.root, "pre-edit", {"tool_name": "Edit", "tool_input": {"file_path": str(self.folder / name)}})
+            self.assertEqual(self.decision(done), "deny", name)
+            self.assertIn("telltale", json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"])
+        rel = str((self.folder / "design.md").relative_to(self.root))
+        self.assertIsNone(self.decision(hook(self.root, "pre-edit", {"tool_name": "Write", "tool_input": {"file_path": rel}})))
 
-    def test_a_good_log_passes_silently(self):
-        proc = self.edit(self.write("logs/rfc-0014-p2.md", GOOD_LOG))
-        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+    def test_the_owner_switch_is_refused_from_a_session(self) -> None:
+        done = hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": "telltale row grade 1 1 OPEN --why w --owner"}})
+        self.assertEqual(self.decision(done), "deny")
+        done = hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": "telltale row grade 1 2 OPEN --why 'no --owner here'"}})
+        self.assertEqual(self.decision(done), "deny")  # the switch anywhere in a telltale call is refused, quoted or not
+        self.assertIsNone(self.decision(hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": "ls --owner"}})))
 
-    def test_a_bad_log_goes_back_to_the_session(self):
-        proc = self.edit(self.write("logs/rfc-0014-p2.md", BAD_LOG))
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("logs/rfc-0014-p2.md fails its check", proc.stderr)
-        self.assertIn("Drift count", proc.stderr)
+    def test_post_edit_returns_a_design_problem_with_exit_2(self) -> None:
+        design = self.folder / "design.md"
+        design.write_text(design.read_text().replace("# RFC 0001", "# RFC 0009"))
+        done = hook(self.root, "post-edit", {"tool_name": "Edit", "tool_input": {"file_path": str(design)}})
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("the title says RFC 0009", done.stderr)
 
-    def test_other_files_are_not_checked(self):
-        proc = self.edit(self.write("src/app.md", BAD_LOG))
-        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+    def test_stop_blocks_once_on_silence_then_lets_the_session_go(self) -> None:
+        (self.root / "src" / "store.py").write_text("b\n")
+        done = hook(self.root, "stop", {"stop_hook_active": False})
+        self.assertEqual(json.loads(done.stdout)["decision"], "block")
+        self.assertIn("LOCKED row 1 governs src/store.py", done.stdout)
+        self.assertEqual(hook(self.root, "stop", {"stop_hook_active": True}).stdout, "")
+        telltale(self.root, "log", "add", "1", "p1", "--decision", "1", "--kind", "resolved", "--claim", "still Redis", "--evidence", "src/store.py:1")
+        self.assertEqual(hook(self.root, "stop", {"stop_hook_active": False}).stdout, "")
 
-    def test_a_relative_path_resolves_against_the_repository(self):
-        self.write("logs/rfc-0014-p2.md", BAD_LOG)
-        self.assertEqual(self.edit(Path("logs/rfc-0014-p2.md")).returncode, 2)
+    def test_session_start_speaks_only_where_rfcs_exist(self) -> None:
+        self.assertIn("telltale log", hook(self.root, "session-start", {}).stdout)
+        with tempfile.TemporaryDirectory() as empty:
+            git_repo(Path(empty))
+            self.assertEqual(hook(Path(empty), "session-start", {}).stdout, "")
 
-    def test_an_rfc_problem_naming_another_file_is_not_reported(self):
-        self.write("rfcs/INDEX.md", "# RFCs\n")
-        proc = self.edit(self.write("rfcs/0001-a.md", "# RFC 0001: A\n"))
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("0001-a.md", proc.stderr)
-        self.write("rfcs/0002-b.md", "# RFC 0002: B\n")
-        self.assertNotIn("0002-b.md", self.edit(self.root / "rfcs/0001-a.md").stderr)
-
-    def test_stop_blocks_once_on_a_changed_bad_log(self):
-        self.write("logs/rfc-0014-p2.md", BAD_LOG)
-        proc = hook("stop", {"cwd": str(self.root), "stop_hook_active": False})
-        self.assertEqual(proc.returncode, 0)
-        self.assertEqual(json.loads(proc.stdout)["decision"], "block")
-        again = hook("stop", {"cwd": str(self.root), "stop_hook_active": True})
-        self.assertEqual((again.returncode, again.stdout), (0, ""))
-
-    def test_stop_lets_a_good_or_unchanged_log_through(self):
-        self.write("logs/rfc-0014-p1.md", BAD_LOG)
-        commit_all(self.root, "an old log, already on the base")
-        git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
-        self.write("logs/rfc-0014-p2.md", GOOD_LOG)
-        proc = hook("stop", {"cwd": str(self.root)})
-        self.assertEqual((proc.returncode, proc.stdout), (0, ""))
-
-    def test_stop_checks_logs_committed_on_the_branch(self):
-        git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
-        self.write("logs/rfc-0014-p2.md", BAD_LOG)
-        commit_all(self.root, "phase 2")
-        proc = hook("stop", {"cwd": str(self.root)})
-        self.assertEqual(json.loads(proc.stdout)["decision"], "block")
-
-    def test_a_malformed_event_fails_open(self):
-        proc = subprocess.run([sys.executable, str(HOOK), "stop"], input="not json",
-                              capture_output=True, text=True, timeout=60)
-        self.assertEqual((proc.returncode, proc.stdout), (0, ""))
+    def test_a_malformed_event_fails_open(self) -> None:
+        done = subprocess.run([sys.executable, str(HOOK), "stop"], check=False, input="not json", capture_output=True, text=True, cwd=self.root)
+        self.assertEqual((done.returncode, done.stdout), (0, ""))
+        self.assertIn("hook skipped", done.stderr)
 
 
 if __name__ == "__main__":
