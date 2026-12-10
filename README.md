@@ -34,11 +34,14 @@ is on the Bash tool's PATH while the plugin is enabled.
    prose, then rows with `telltale row add 14 --grade ASSUMED --text "..."`. A
    value the design depends on is written out, never pointed at; a row that
    governs files names them with `--path`.
-2. **Build a phase** with the `flag-dont-flip` skill: plan before code, then log
-   every departure, open choice settled and gap filled with `telltale log add
-   14 p2 ...`. The command copies the row's grade, stamps the instant, derives
-   the action the grade allows (a `LOCKED` row halts), and refuses evidence
-   nobody can locate.
+2. **Build a phase** with the `flag-dont-flip` skill, or hand it over whole with
+   `/telltale:run 14 p2`. `telltale start 14 p2` makes the phase active: code
+   edits wait for `telltale log plan`, the RFC is read-only until `telltale
+   done`, and every departure, open choice settled and gap filled is logged with
+   `telltale log add ...`. The command copies the row's grade, stamps the
+   instant, derives the action the grade allows (a `LOCKED` row halts), and
+   refuses evidence nobody can locate. `telltale done` checks the phase before
+   it ends it.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
    the author accepts one with `telltale row add 14 ... --from p2#3` or declines
    it with a reason. Rows are never removed or renumbered.
@@ -49,7 +52,10 @@ is on the Bash tool's PATH while the plugin is enabled.
 |---|---|---|
 | `SessionStart` | A session opens in a repository with RFCs | One line: where the RFCs are and which commands write them. |
 | `PreToolUse` | A session edits a `.telltale/**/*.yaml` file by hand, or passes `--owner` | Refuses, and names the command to use. Changing a `LOCKED` row is the owner's act. |
-| `PostToolUse` | A session writes a `design.md` | Checks it; a problem goes back to the session at once. |
+| `PreToolUse` | During an active phase: a code edit before the plan is logged, or an edit to the phase's own `design.md` | Refuses, and says what to do first. |
+| `PreToolUse`, `PostToolUse` | A session or subagent first edits a file a row governs (`--path`), with an edit tool or from the shell | Puts the row and what its grade asks in front of it, once per agent. Code written from the shell before a phase's plan is sent back. |
+| `PostToolUse` | A session writes a `design.md`; during an active phase, any edit | Checks the design; a problem goes back at once. Notes which agent edited which file. |
+| `SubagentStart`, `SubagentStop` | A subagent starts or finishes during an active phase | Gives it the rows and how to log; blocks its stop once while a file it edited is governed by a `LOCKED` row no entry cites. |
 | `Stop` | The session is about to end | Checks the RFCs the branch touched: the rules, append-only against the base, and silence (a `LOCKED` row's files changed with no entry citing it). Blocks the stop once with the problems. |
 
 A hook that cannot run (no git, a malformed event) lets the session carry on.
@@ -57,8 +63,10 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 ## Commands
 
 `telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
-`pending NNNN`, `render NNNN`, `check [--base REF]`. Writing: `new`, `row
-add|grade|amend|decline`, `log add|note`. `telltale migrate` moves a
+`pending NNNN`, `render NNNN`, `check [--base REF]`, `status`. A phase:
+`start NNNN pN`, `log plan|add|note`, `done`. The design: `new`, `row
+add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
+entry numbers, and `--by` names the writer. `telltale migrate` moves a
 repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
 (`logs/rfc-NNNN-pN.md`) into `.telltale/`, word for word, rewriting links
 across the tree.

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import fnmatch
+import json
 import os
 import re
 import subprocess
@@ -17,6 +18,11 @@ from pathlib import Path
 from typing import Any
 
 from . import yamlish
+
+try:
+    import fcntl
+except ImportError:  # shortcut: no lock off POSIX, so two writers there can collide; a msvcrt lock if Windows matters
+    fcntl = None  # type: ignore[assignment]
 
 GRADES = ("LOCKED", "ASSUMED", "OPEN")
 CLASSES = ("discovery", "spec-gap", "drift", "irreducible")
@@ -128,17 +134,27 @@ class Rfc:
         return data
 
     def append_entry(self, phase: int, entry: dict[str, Any]) -> int:
-        """Append one entry at the end of the file: the bytes already there never change."""
+        """Append one entry at the end of the file: the bytes already there never change.
+
+        The file is locked while its entries are counted and the next one written, so
+        subagents logging in one tree at the same moment still get distinct numbers.
+        """
         f = self.log_file(phase)
-        data = self.log(phase)
-        n = len(data["entries"]) + 1
-        entry = {"n": n, **entry}
-        if not f.exists() or not data["entries"]:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(yamlish.dump({"rfc": self.number, "phase": phase, "entries": [entry]}))
-        else:
-            with f.open("a") as out:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with f.open("a+") as out:
+            if fcntl:
+                fcntl.flock(out, fcntl.LOCK_EX)
+            out.seek(0)
+            text = out.read()
+            data: dict[str, Any] = yamlish.load(text) if text.strip() else {"rfc": self.number, "phase": phase}
+            entries: list[Any] = data.get("entries") or []
+            n = len(entries) + 1
+            entry = {"n": n, **entry}
+            if entries:
                 out.write(yamlish.dump({"entries": [entry]}).split("\n", 1)[1])
+            else:
+                out.truncate(0)
+                out.write(yamlish.dump({**data, "entries": [entry]}))
         return n
 
     def row(self, rid: str) -> dict[str, Any] | None:
@@ -168,6 +184,105 @@ def get_rfc(root: Path, ref: str) -> Rfc:
     if len(found) > 1:
         raise TelltaleError(f"two folders hold RFC {n:04d}: " + ", ".join(r.path.name for r in found))
     return found[0]
+
+
+# --- the active phase -----------------------------------------------------------
+# Kept in the git directory: per worktree, never committed, nothing to ignore.
+
+
+def state_dir(root: Path) -> Path:
+    gd = git(root, "rev-parse", "--absolute-git-dir")
+    return Path(gd.strip()) / "telltale" if gd else root / ".telltale" / ".state"
+
+
+@dataclass
+class Active:
+    rfc: int
+    phase: int
+    since: str
+
+
+def active(root: Path) -> Active | None:
+    f = state_dir(root) / "phase.yaml"
+    if not f.exists():
+        return None
+    d = yamlish.load(f.read_text())
+    return Active(int(d["rfc"]), int(d["phase"]), str(d["since"]))
+
+
+def start_phase(root: Path, rfc: Rfc, phase: int) -> Active:
+    d = state_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    a = Active(rfc.number, phase, now())
+    (d / "phase.yaml").write_text(yamlish.dump({"rfc": a.rfc, "phase": a.phase, "since": a.since}))
+    return a
+
+
+def end_phase(root: Path) -> None:
+    (state_dir(root) / "phase.yaml").unlink(missing_ok=True)
+
+
+def resolve(root: Path, rfc_ref: str | None, phase_ref: str | None) -> tuple[Rfc, int]:
+    """An RFC and phase as given, or the active phase's when left out."""
+    if rfc_ref and phase_ref:
+        return get_rfc(root, rfc_ref), parse_phase(phase_ref)
+    a = active(root)
+    if a is None or (rfc_ref and get_rfc(root, rfc_ref).number != a.rfc):
+        raise TelltaleError("name the RFC and phase (telltale log add 14 p2 ...), or start the phase first: telltale start 14 p2")
+    return get_rfc(root, str(a.rfc)), parse_phase(phase_ref) if phase_ref else a.phase
+
+
+def guard_rows(root: Path, rfc: Rfc) -> None:
+    a = active(root)
+    if a and a.rfc == rfc.number:
+        raise TelltaleError(f"phase {a.phase} of RFC {rfc.number:04d} is active, and a phase never edits its RFC: the change is "
+                            "an entry's --proposal. `telltale done` ends the phase; then answer the proposals")
+
+
+def has_plan(rfc: Rfc, phase: int) -> bool:
+    return any("plan" in e for e in rfc.log(phase)["entries"])
+
+
+def record_touch(root: Path, session: str, agent: str, path: str) -> None:
+    d = state_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / "touches.jsonl").open("a") as out:
+        out.write(json.dumps({"at": now(), "session": session, "agent": agent, "path": path}) + "\n")
+
+
+def touches(root: Path, since: str = "") -> list[dict[str, str]]:
+    f = state_dir(root) / "touches.jsonl"
+    if not f.exists():
+        return []
+    out = []
+    for line in f.read_text().splitlines():
+        try:
+            t = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if str(t.get("at", "")) >= since:
+            out.append(t)
+    return out
+
+
+def shared_files(root: Path, since: str) -> dict[str, list[str]]:
+    """Files more than one agent edited since an instant: the sign of a phase split across writers."""
+    by_path: dict[str, set[str]] = {}
+    for t in touches(root, since):
+        by_path.setdefault(t["path"], set()).add(t["agent"])
+    return {p: sorted(a) for p, a in sorted(by_path.items()) if len(a) > 1}
+
+
+def governing(root: Path, rel: str) -> list[tuple[Rfc, dict[str, Any]]]:
+    """Every row, in every RFC, whose paths match a file."""
+    out = []
+    for rfc in all_rfcs(root):
+        try:
+            rows = rfc.rows()["decisions"]
+        except yamlish.YamlError:
+            continue
+        out += [(rfc, r) for r in rows if r.get("paths") and any(glob_match(rel, g) for g in r["paths"])]
+    return out
 
 
 def parse_phase(ref: str) -> int:
@@ -325,8 +440,16 @@ def evidence_problem(root: Path, evidence: str) -> str | None:
     return None
 
 
+def writer(by: str | None) -> dict[str, str]:
+    if by is None:
+        return {}
+    if not by.strip() or "\n" in by:
+        raise TelltaleError("--by is one word naming the writer, such as the subagent's id")
+    return {"by": by.strip()}
+
+
 def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cls: str | None, kind: str | None,
-              proposal_text: str | None, attempt: int, action: str | None) -> tuple[int, dict[str, Any]]:
+              proposal_text: str | None, attempt: int, action: str | None, by: str | None = None) -> tuple[int, dict[str, Any]]:
     unlisted = decision.strip().lower() in ("unlisted", "none", "-")
     row = None if unlisted else rfc.row(decision)
     if not unlisted and row is None:
@@ -357,6 +480,7 @@ def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cl
         raise TelltaleError(f"--evidence: {problem}. A claim nobody can locate is discarded")
     if attempt < 1:
         raise TelltaleError("--attempt counts from 1")
+    who = writer(by)
     entry: dict[str, Any] = {"decision": "unlisted" if unlisted else as_id(row_id(decision)), "grade": grade}
     if cls:
         entry["class"] = cls
@@ -365,14 +489,15 @@ def add_entry(rfc: Rfc, phase: int, decision: str, claim: str, evidence: str, cl
     entry.update({"at": now(), "attempt": attempt, "claim": claim.strip(), "evidence": evidence.strip(), "action": action})
     if proposal_text and proposal_text.strip():
         entry["proposal"] = proposal_text.strip()
+    entry.update(who)
     n = rfc.append_entry(phase, entry)
     return n, entry
 
 
-def add_note(rfc: Rfc, phase: int, text: str) -> int:
+def add_note(rfc: Rfc, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
     if not text.strip():
-        raise TelltaleError("a note needs text")
-    return rfc.append_entry(phase, {"at": now(), "note": text.strip()})
+        raise TelltaleError(f"a {key} needs text")
+    return rfc.append_entry(phase, {"at": now(), key: text.strip(), **writer(by)})
 
 
 # --- checks --------------------------------------------------------------------
@@ -440,7 +565,7 @@ def check_log(rfc: Rfc, phase: int, rows: dict[str, Any] | None, rep: Report) ->
         at = f"{where}#{i}"
         if e.get("n") != i:
             rep.add(at, f"entry numbers run 1, 2, 3 in order; found {e.get('n')!r}")
-        if "note" in e:
+        if "note" in e or "plan" in e:
             continue
         if migrated:
             continue
@@ -558,9 +683,12 @@ def glob_match(path: str, pattern: str) -> bool:
     return re.fullmatch(regex, path) is not None or fnmatch.fnmatch(path, pattern)
 
 
-def check_silence(root: Path, rfcs: list[Rfc], base: str, rep: Report) -> None:
-    """A LOCKED row whose paths the branch touched owes an entry on the branch: a halt, a departure or a close-out."""
-    files = [f for f in changed_files(root, base) if not f.startswith(".telltale/")]
+def check_silence(root: Path, rfcs: list[Rfc], base: str, rep: Report, only: set[str] | None = None) -> None:
+    """A LOCKED row whose paths the branch touched owes an entry on the branch: a halt, a departure or a close-out.
+
+    `only` narrows the files to those one writer edited, so a subagent answers for its own changes.
+    """
+    files = [f for f in changed_files(root, base) if not f.startswith(".telltale/") and (only is None or f in only)]
     for rfc in rfcs:
         locked = [r for r in rfc.rows()["decisions"] if r.get("grade") == "LOCKED" and r.get("paths")]
         if not locked:
@@ -633,11 +761,14 @@ def rows_md(rfc: Rfc) -> str:
 
 
 def entry_md(e: dict[str, Any]) -> str:
+    if "plan" in e:
+        return f"**{e.get('n')}. Plan**{', by ' + str(e['by']) if e.get('by') else ''}: {e['plan']}"
     if "note" in e:
         return f"**{e.get('n')}.** {e['note']}" if not str(e["note"]).startswith(("#", "```", "|", "-")) else str(e["note"])
     head = f"**{e.get('n')}. Decision {e.get('decision')} ({e.get('grade')}), {e.get('action')}**"
     tags = ", ".join(str(e[k]) for k in ("class", "kind") if e.get(k))
-    lines = [f"{head}{' — ' + tags if tags else ''}, attempt {e.get('attempt')}, {e.get('at')}", "",
+    who = f", by {e['by']}" if e.get("by") else ""
+    lines = [f"{head}{' — ' + tags if tags else ''}, attempt {e.get('attempt')}, {e.get('at')}{who}", "",
              f"- Claim: {e.get('claim')}", f"- Evidence: {e.get('evidence')}"]
     if e.get("proposal"):
         lines.append(f"- Proposal: {e['proposal']}")

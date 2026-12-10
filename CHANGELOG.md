@@ -23,7 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `rfc-writer` and `flag-dont-flip` skills, written for the command.
 
+- `telltale start NNNN pN` makes a phase active: `log add`, `log note` and the new `log plan` may leave out the RFC and phase, `telltale status` reports it, and `telltale done` checks it before ending it. Until its plan is logged, code edits are refused; until it ends, its RFC is read-only.
+
+- `/telltale:run NNNN pN` runs one phase from start to finish without supervision: start, plan, build, log, check, done, report.
+
+- The first time a session or a subagent edits a file a row governs, the row and what its grade asks are put in front of it, whether the file was written with an edit tool or from the shell.
+
+- Subagents started during an active phase are given its rows and how to log. A subagent's stop is blocked once while a file it edited is governed by a `LOCKED` row no entry cites; `--by` names the writer of an entry.
+
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while an RFC it touched fails its check.
+
+### Fixed
+
+- Subagents logging the same phase at the same moment no longer get the same entry number.
 
 ### Changed
 

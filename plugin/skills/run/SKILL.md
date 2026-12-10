@@ -1,0 +1,30 @@
+---
+name: run
+description: Run one phase of a telltale RFC from start to finish without supervision — start it, plan, build, log every divergence, check, end it, report. Invoked as /telltale:run NNNN pN.
+argument-hint: NNNN pN
+disable-model-invocation: true
+---
+
+# Run a phase: $ARGUMENTS
+
+Work through these steps in order, without asking anyone; nobody is watching. The
+rules for what to do when the code contradicts a row are the `flag-dont-flip`
+skill's: load it first.
+
+1. `telltale start $ARGUMENTS`. It prints the rows; read the design with
+   `telltale show` and the file it names. Read the rejected alternatives.
+2. Plan, then `telltale log plan "..."`: the files you will touch, the row
+   behind each non-trivial choice, and the decisions the RFC does not settle.
+   Code edits are refused until the plan is logged. Three or more load-bearing
+   unsettled decisions: the RFC is not ready. Note that, `telltale done`, report,
+   and stop.
+3. Build. Log each divergence before acting on it (`telltale log add ...`). When
+   an edit shows you the row that governs a file, that row is the contract for
+   the edit. A command that answers `STOP` ends the build: go to step 5.
+4. Subagents only for work split by file, each told which files are its own.
+   They are given the rows and log for themselves.
+5. Run the tests the phase touches, then `telltale done`. It refuses while the
+   RFC fails its check, and says what to fix. Close-outs owed for `LOCKED` rows
+   are among the things it reports.
+6. Report in this order: halts (each needs the owner), proposals for the author
+   (`telltale pending NNNN`), drift, then what was built and how it was tested.
