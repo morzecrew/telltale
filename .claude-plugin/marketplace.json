@@ -8,7 +8,7 @@
     {
       "name": "telltale",
       "source": "./plugin",
-      "description": "Write graded RFCs, log every departure per phase, check both as they are written, and fold accepted entries back into the RFC."
+      "description": "Graded RFCs and per-phase execution logs an agent writes through a command, checked by hooks and folded back into the RFC."
     }
   ]
 }

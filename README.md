@@ -2,11 +2,12 @@
 
 A Claude Code plugin for design documents that agents execute. An RFC carries
 graded decision rows; each phase built from it keeps a log of every place the
-build departed from it; the author folds the accepted entries back into the RFC,
+build departed from it; the author folds the accepted proposals back in as rows,
 so the next phase starts from a document that already says what the code taught.
 
-telltale checks the RFCs and logs as they are written, and stops a session from
-ending on a log that fails its check.
+The files are for agents first. A program writes the parts with a shape, the
+rows and the log entries, so they are always valid and only ever grow; people
+read them through `telltale render`.
 
 ## Install
 
@@ -15,62 +16,78 @@ ending on a log that fails its check.
 /plugin install telltale@telltale
 ```
 
-The hooks and scripts need `python3` and `git`; nothing else is installed.
+It needs `python3` and `git`; nothing else is installed. The `telltale` command
+is on the Bash tool's PATH while the plugin is enabled.
+
+## Layout
+
+```text
+.telltale/rfcs/0014-session-storage/
+  design.md          the prose: scope, current state, design, phasing; edited by hand
+  decisions.yaml     the graded rows, each change kept in its history; telltale row
+  phases/p2.yaml     what phase 2 found, entry by entry; telltale log
+```
 
 ## The loop
 
-1. **Write the RFC** with the `rfc-writer` skill: a decision table graded
-   `LOCKED`, `ASSUMED` or `OPEN`, rejected alternatives, and phasing. A value the
-   design depends on is written out, never pointed at.
-2. **Build a phase** with the `flag-dont-flip` skill: plan before code, then
-   record every departure, every open choice settled and every gap filled in
-   `logs/rfc-NNNN-pN.md` (phase N of RFC NNNN), ending with a `**Drift count: N**`
-   line. Halt on a `LOCKED` row; depart from an `ASSUMED` one and say so.
-3. **Reconcile**: the RFC's author runs `reconcile.py NNNN`, which lists every
-   proposal in `logs/rfc-NNNN-p*.md` the RFC has not answered, and appends each
-   accepted one as a new row citing the entry it came from. Rows are never
-   renumbered and the RFC's prose is never retrofitted.
+1. **Write the RFC** with the `rfc-writer` skill: `telltale new "Title"`, the
+   prose, then rows with `telltale row add 14 --grade ASSUMED --text "..."`. A
+   value the design depends on is written out, never pointed at; a row that
+   governs files names them with `--path`.
+2. **Build a phase** with the `flag-dont-flip` skill: plan before code, then log
+   every departure, open choice settled and gap filled with `telltale log add
+   14 p2 ...`. The command copies the row's grade, stamps the instant, derives
+   the action the grade allows (a `LOCKED` row halts), and refuses evidence
+   nobody can locate.
+3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
+   the author accepts one with `telltale row add 14 ... --from p2#3` or declines
+   it with a reason. Rows are never removed or renumbered.
 
 ## What runs on its own
 
 | Hook | When | What it does |
 |---|---|---|
-| `PostToolUse` | A file under `logs/` or `rfcs/` is written | Runs the log checker or the RFC collection check on it; a problem goes back to the session at once. |
-| `Stop` | The session is about to end | Checks every log the branch changed; a failing one blocks the stop once, with the problems. |
+| `SessionStart` | A session opens in a repository with RFCs | One line: where the RFCs are and which commands write them. |
+| `PreToolUse` | A session edits a `.telltale/**/*.yaml` file by hand, or passes `--owner` | Refuses, and names the command to use. Changing a `LOCKED` row is the owner's act. |
+| `PostToolUse` | A session writes a `design.md` | Checks it; a problem goes back to the session at once. |
+| `Stop` | The session is about to end | Checks the RFCs the branch touched: the rules, append-only against the base, and silence (a `LOCKED` row's files changed with no entry citing it). Blocks the stop once with the problems. |
 
 A hook that cannot run (no git, a malformed event) lets the session carry on.
 
-## Scripts
+## Commands
 
-| Script | What it does |
-|---|---|
-| `plugin/skills/rfc-writer/scripts/rfc_index.py` | `check`, `next` and `new` for an RFC collection and its `INDEX.md`. |
-| `plugin/skills/rfc-writer/scripts/reconcile.py` | Lists the proposals in an RFC's phase logs that the RFC has not answered; `--check` exits 2 while any is pending. |
-| `plugin/skills/flag-dont-flip/scripts/log_check.py` | Checks one log: entry schema, grade-to-action legality, the drift count, evidence citations, and with a task file the silence check on `LOCKED` areas. |
-
-Each prints its usage with `--help`, and runs in CI as well as in a session.
+`telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
+`pending NNNN`, `render NNNN`, `check [--base REF]`. Writing: `new`, `row
+add|grade|amend|decline`, `log add|note`. `telltale migrate` moves a
+repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
+(`logs/rfc-NNNN-pN.md`) into `.telltale/`, word for word, rewriting links
+across the tree.
 
 ## Why this shape
 
-telltale began as checks on the log traces a scenario prints. Measured against
-a plain Claude Code session, they found almost nothing the change's own tests
+telltale began as checks on the log traces a scenario prints. Measured against a
+plain Claude Code session, they found almost nothing the change's own tests
 missed and cost about 1.8 times as much, so they were removed. What held up was
 the document. A session about to build phase n, given the RFC with the earlier
-phases' accepted entries folded in, answered 93% of what it needed correctly
-against 86% from the RFC as first written, at 15% less cost; the raw logs on top
-added nothing more. A blind audit of eight real phases found 48 material
-departures from the RFC, and the phase logs recorded every one of them, three
-only in part. [docs/charter.md](docs/charter.md) has the goals and how each is
-measured.
+phases' accepted proposals folded in, answered 93% of what it needed correctly
+against 86% from the RFC as first written; the raw logs on top added nothing.
+A blind audit of eight real phases found the logs recorded all 48 material
+departures, three only in part.
+
+The same content as YAML, or split into this folder layout, read no worse than
+Markdown: 95% and 96% correct against 92%, and worse on no question. So the
+shape is chosen for writing: a program cannot write a malformed entry, and 16
+of 45 hand-written logs in one repository failed their check.
+[docs/charter.md](docs/charter.md) has the goals and how each is measured.
 
 ## Development
 
 ```bash
 cd tests && python3 -m unittest discover -s . -p 'test_*.py'
-claude plugin validate --strict plugin
+scripts/validate-plugin.sh
 ```
 
-The two skills come from [morzecrew/agent-skills](https://github.com/morzecrew/agent-skills).
+The two skills started in [morzecrew/agent-skills](https://github.com/morzecrew/agent-skills).
 
 ## License
 
