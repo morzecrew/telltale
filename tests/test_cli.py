@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from support import commit_all, git, git_repo, telltale
+from support import BIN, commit_all, git, git_repo, telltale
 from telltale import yamlish
 
 
@@ -171,6 +173,53 @@ class Reading(Repo):
         self.assertIn("| 1 | `LOCKED` | Sessions live in Redis. Governs: `src/**`. |", rendered)
         self.assertIn("## Phase 1 log", rendered)
         self.assertIn("Drift count: 1.", rendered)
+
+
+class Phases(Repo):
+    def test_start_status_done_and_the_short_forms(self) -> None:
+        self.assertIn("no active phase", self.ok("status"))
+        out = self.ok("start", "1", "p1")
+        self.assertIn("active: phase 1 of RFC 0001", out)
+        self.assertIn("[src/**]", out)
+        self.ok("log", "plan", "store.py only; row 1 governs it")
+        self.ok("log", "add", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", "README.md", "--by", "agent-7")
+        self.ok("log", "note", "a note", "--by", "agent-7")
+        entries = self.log()
+        self.assertEqual([("plan" in e, e.get("by")) for e in entries], [(True, None), (False, "agent-7"), (False, "agent-7")])
+        self.assertIn("plan logged", self.ok("status"))
+        self.assertIn("done: phase 1 of RFC 0001, 3 entries", self.ok("done"))
+        self.assertIn("no active phase", self.ok("status"))
+        self.assertIn("name the RFC and phase", self.refused("log", "note", "x"))
+        self.assertIn("**1. Plan**: store.py only", self.ok("render", "1"))
+
+    def test_a_phase_never_edits_its_rfc(self) -> None:
+        self.ok("start", "1", "p1")
+        for args in (("row", "add", "1", "--grade", "ASSUMED", "--text", "t"), ("row", "grade", "1", "2", "OPEN", "--why", "w"),
+                     ("row", "amend", "1", "2", "--text", "t", "--why", "w")):
+            self.assertIn("a phase never edits its RFC", self.refused(*args))
+        self.ok("done")
+        self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "t")
+
+    def test_done_refuses_while_the_rfc_fails_its_check(self) -> None:
+        commit_all(self.root, "base")
+        git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
+        self.ok("start", "1", "p1")
+        (self.root / "src" / "store.py").write_text("changed\n")
+        done = telltale(self.root, "done")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("LOCKED row 1 governs src/store.py", done.stdout)
+        self.assertIn("stays active", done.stdout)
+        self.ok("log", "add", "--decision", "1", "--kind", "resolved", "--claim", "kept Redis", "--evidence", "src/store.py:1")
+        self.assertIn("done:", self.ok("done"))
+
+    def test_concurrent_writers_get_distinct_numbers(self) -> None:
+        procs = [subprocess.Popen([sys.executable, str(BIN), "--root", str(self.root), "log", "note", "1", "p1", f"writer {i}", "--by", f"a{i}"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) for i in range(16)]
+        errors = [p.communicate()[1] for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0] * 16, errors)
+        entries = self.log()
+        self.assertEqual([e["n"] for e in entries], list(range(1, 17)))
+        self.assertEqual(sorted(str(e["by"]) for e in entries), sorted(f"a{i}" for i in range(16)))
 
 
 if __name__ == "__main__":

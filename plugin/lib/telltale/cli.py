@@ -7,11 +7,16 @@ Reading:
   telltale render NNNN                   the whole RFC as Markdown, for people
   telltale check [NNNN...] [--base REF]  the rules; with --base, also append-only and silence
 
-Writing during a phase (flag-dont-flip):
-  telltale log add NNNN pN --decision ROW|unlisted --claim C --evidence E
+Running a phase (flag-dont-flip):
+  telltale start NNNN pN                 make it the active phase: the commands below may then omit NNNN pN,
+                                         code edits wait for a plan, and the RFC is read-only until done
+  telltale status                        the active phase, its entries, and files more than one agent edited
+  telltale done                          check the phase and end it; refused while its RFC fails the check
+  telltale log plan [NNNN pN] TEXT       the plan: files, the row behind each choice, what the RFC leaves open
+  telltale log add [NNNN pN] --decision ROW|unlisted --claim C --evidence E
                     (--class discovery|spec-gap|drift|irreducible | --kind resolved|blocked)
-                    [--proposal ROW_TEXT] [--attempt N]
-  telltale log note NNNN pN TEXT
+                    [--proposal ROW_TEXT] [--attempt N] [--by WRITER]
+  telltale log note [NNNN pN] TEXT [--by WRITER]
 
 Writing the design (rfc-writer):
   telltale new TITLE
@@ -123,10 +128,75 @@ def cmd_new(root: Path, a: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
+def cmd_start(root: Path, a: argparse.Namespace) -> int:
     rfc = core.get_rfc(root, a.rfc)
     phase = core.parse_phase(a.phase)
-    n, e = core.add_entry(rfc, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action)
+    was = core.active(root)
+    core.start_phase(root, rfc, phase)
+    if was and (was.rfc, was.phase) != (rfc.number, phase):
+        print(f"(phase {was.phase} of RFC {was.rfc:04d} was active and is not any more; it was not checked)")
+    print(f"active: phase {phase} of RFC {rfc.number:04d} — {rfc.title()}")
+    for r in rfc.rows()["decisions"]:
+        where = f"  [{', '.join(r['paths'])}]" if r.get("paths") else ""
+        print(f"  {r.get('id')!s:>4} {r.get('grade') or r.get('state', '')!s:<8} {first_line(r.get('text', ''))}{where}")
+    earlier = [h for h, _ in core.pending(rfc) if int(h[1:].split("#")[0]) < phase]
+    if earlier:
+        print(f"note: {len(earlier)} proposal(s) from earlier phases are unanswered ({', '.join(earlier[:5])}): "
+              f"this phase starts without them (telltale pending {rfc.number})")
+    if core.has_plan(rfc, phase):
+        print(f"the phase already has a plan in {rfc.rel(rfc.log_file(phase))}")
+    else:
+        print('next: telltale log plan "..." — the files you will touch, the row behind each non-trivial choice, and the '
+              "decisions the RFC does not settle. Code edits are refused until it is logged.")
+    return 0
+
+
+def cmd_status(root: Path, a: argparse.Namespace) -> int:
+    act = core.active(root)
+    if act is None:
+        print("no active phase (telltale start NNNN pN)")
+        return 0
+    rfc = core.get_rfc(root, str(act.rfc))
+    entries = rfc.log(act.phase)["entries"]
+    kinds = [str(e.get("action")) for e in entries if "decision" in e]
+    print(f"active: phase {act.phase} of RFC {rfc.number:04d} since {act.since} — {rfc.title()}")
+    print(f"log: {rfc.rel(rfc.log_file(act.phase))}: {len(entries)} entries; plan {'logged' if core.has_plan(rfc, act.phase) else 'MISSING'}; "
+          f"halted {kinds.count('halted')}, departed {kinds.count('departed')}, decided {kinds.count('decided')}")
+    for path, agents in core.shared_files(root, act.since).items():
+        print(f"edited by more than one agent: {path} ({', '.join(agents)})")
+    return 0
+
+
+def cmd_done(root: Path, a: argparse.Namespace) -> int:
+    act = core.active(root)
+    if act is None:
+        raise TelltaleError("no active phase to end")
+    rfc = core.get_rfc(root, str(act.rfc))
+    base = core.merge_base(root)
+    rep = core.check(root, [rfc], base)
+    if rep.problems:
+        for line in rep.problems:
+            print(line)
+        print(f"FAIL  phase {act.phase} of RFC {rfc.number:04d} stays active: fix the problems above, then telltale done")
+        return 2
+    core.end_phase(root)
+    entries = rfc.log(act.phase)["entries"]
+    halted = [f"p{act.phase}#{e['n']}" for e in entries if e.get("action") == "halted"]
+    waiting = [h for h, _ in core.pending(rfc) if h.startswith(f"p{act.phase}#")]
+    print(f"done: phase {act.phase} of RFC {rfc.number:04d}, {len(entries)} entries")
+    if halted:
+        print(f"halted: {', '.join(halted)} — each needs the owner's decision")
+    if waiting:
+        print(f"proposals for the author: {', '.join(waiting)} — telltale pending {rfc.number}, before the next phase starts")
+    shared = core.shared_files(root, act.since)
+    if shared:
+        print(f"{len(shared)} file(s) were edited by more than one agent; if they worked in parallel, the phase was too big to be one writer's")
+    return 0
+
+
+def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
+    rfc, phase = core.resolve(root, a.rfc, a.phase)
+    n, e = core.add_entry(rfc, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action, a.by)
     print(f"logged p{phase}#{n} in {rfc.rel(rfc.log_file(phase))}: decision {e['decision']} ({e['grade']}), {e['action']}")
     if e["action"] == "halted":
         print(f"STOP. Row {e['decision']} is {e['grade']}: do not build around it. Tell the owner: "
@@ -137,15 +207,20 @@ def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
 
 
 def cmd_log_note(root: Path, a: argparse.Namespace) -> int:
-    rfc = core.get_rfc(root, a.rfc)
-    phase = core.parse_phase(a.phase)
-    n = core.add_note(rfc, phase, a.text)
-    print(f"noted p{phase}#{n} in {rfc.rel(rfc.log_file(phase))}")
+    if len(a.args) not in (1, 3):
+        raise TelltaleError(f"telltale log {a.logcmd} [NNNN pN] TEXT")
+    rfc, phase = core.resolve(root, *(a.args[:2] if len(a.args) == 3 else (None, None)))
+    n = core.add_note(rfc, phase, a.args[-1], a.by, key=a.logcmd)
+    print(f"{a.logcmd} p{phase}#{n} in {rfc.rel(rfc.log_file(phase))}")
+    if a.logcmd == "plan":
+        print("Before code: if the plan lists three or more load-bearing decisions the RFC does not settle, "
+              "the RFC is not ready — report that and stop.")
     return 0
 
 
 def cmd_row_add(root: Path, a: argparse.Namespace) -> int:
     rfc = core.get_rfc(root, a.rfc)
+    core.guard_rows(root, rfc)
     rid = core.add_row(rfc, a.grade, a.text, a.path or [], a.source, a.owner)
     print(f"row {rid} added to {rfc.rel(rfc.rows_file)}{f', answering {a.source}' if a.source else ''}")
     return 0
@@ -153,6 +228,7 @@ def cmd_row_add(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_grade(root: Path, a: argparse.Namespace) -> int:
     rfc = core.get_rfc(root, a.rfc)
+    core.guard_rows(root, rfc)
     core.change_row(rfc, a.row, a.why, a.owner, grade=a.grade)
     print(f"row {a.row} is {a.grade.upper()}; the history keeps what it was")
     return 0
@@ -160,6 +236,7 @@ def cmd_row_grade(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
     rfc = core.get_rfc(root, a.rfc)
+    core.guard_rows(root, rfc)
     if a.text is None and a.path is None:
         raise TelltaleError("amend what? --text, --path, or both")
     core.change_row(rfc, a.row, a.why, a.owner, text=a.text, paths=a.path)
@@ -169,6 +246,7 @@ def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_decline(root: Path, a: argparse.Namespace) -> int:
     rfc = core.get_rfc(root, a.rfc)
+    core.guard_rows(root, rfc)
     core.decline(rfc, a.source, a.why)
     print(f"{a.source} declined in {rfc.rel(rfc.rows_file)}")
     return 0
@@ -186,6 +264,12 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list").set_defaults(fn=cmd_list)
+    s = sub.add_parser("start")
+    s.add_argument("rfc")
+    s.add_argument("phase")
+    s.set_defaults(fn=cmd_start)
+    sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("done").set_defaults(fn=cmd_done)
     s = sub.add_parser("show")
     s.add_argument("rfc")
     s.add_argument("what", nargs="?")
@@ -210,8 +294,8 @@ def parser() -> argparse.ArgumentParser:
 
     log = sub.add_parser("log").add_subparsers(dest="logcmd", required=True)
     s = log.add_parser("add")
-    s.add_argument("rfc")
-    s.add_argument("phase")
+    s.add_argument("rfc", nargs="?")
+    s.add_argument("phase", nargs="?")
     s.add_argument("--decision", required=True)
     s.add_argument("--claim", required=True)
     s.add_argument("--evidence", required=True)
@@ -220,12 +304,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--proposal")
     s.add_argument("--attempt", type=int, default=1)
     s.add_argument("--action", choices=("halted", "departed", "decided"), help="normally derived from the grade")
+    s.add_argument("--by", help="the writer, when several agents log one phase")
     s.set_defaults(fn=cmd_log_add)
-    s = log.add_parser("note")
-    s.add_argument("rfc")
-    s.add_argument("phase")
-    s.add_argument("text")
-    s.set_defaults(fn=cmd_log_note)
+    for verb in ("note", "plan"):
+        s = log.add_parser(verb)
+        s.add_argument("args", nargs="+", metavar="[NNNN pN] TEXT")
+        s.add_argument("--by")
+        s.set_defaults(fn=cmd_log_note)
 
     row = sub.add_parser("row").add_subparsers(dest="rowcmd", required=True)
     s = row.add_parser("add")

@@ -21,8 +21,9 @@ telltale does:
 
 1. The design document: an RFC's anatomy and numbering, the folder that holds
    it, and decision rows that carry a grade, written by a command.
-2. Execution against it: what a session does when the code contradicts a row,
-   and the per-phase log where it says so, written by the same command.
+2. Execution against it: what a session or its subagents do when the code
+   contradicts a row, the row put in front of each edit it governs, and the
+   per-phase log where they say so, written by the same command.
 3. Reconciliation: listing what the logs proposed that the RFC has not
    answered, and the rules for answering it.
 4. Checks on all three, run by hooks as the session writes and by CI, and a
@@ -36,9 +37,11 @@ telltale does not:
 3. Judge behaviour. Whether the code is right is for its tests; telltale's
    earlier log-trace checks were measured and removed (see below).
 4. Index or navigate code. Code-intelligence tools do that.
-5. Limit the harness. Hooks fail open. The refusals are three: a hand edit to
-   the YAML the command writes, the switch that changes a `LOCKED` row, and a
-   stop while an RFC the branch touched fails its check, once in a row.
+5. Limit the harness. Hooks fail open. The refusals are: a hand edit to the
+   YAML the command writes; the switch that changes a `LOCKED` row; during a
+   phase someone started, a code edit before its plan is logged and any edit to
+   its own RFC; and a stop, by a session or a subagent, while what it changed
+   fails the check, once in a row.
 
 Claude Code is the only harness until the goals are met on it. Another
 harness is an adapter, not a redesign.
@@ -77,6 +80,13 @@ Two engines of ours spent measurement budget on machinery before evidence:
   each). So the format is chosen for the writer: hand-written logs failed
   their own check in one repository a third of the time, and a command cannot
   write a malformed entry.
+- Logging costs little on top of a plain session, and the plain session leaves
+  its choices unrecorded. On one small phase, three paired runs per arm: the
+  plugin added $0.05 (about a third), 3 to 4 turns and 10 seconds per session,
+  and the phase gates added nothing on top. Every arm kept the `LOCKED` row, so
+  the task separated no correctness. The plain sessions made the same choices
+  the RFC left open and recorded none; the plugin's recorded 1 to 3 proposals
+  each, and `telltale done` sent back 5 of 6 for a close-out they owed.
 
 ## Roadmap
 

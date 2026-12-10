@@ -22,7 +22,9 @@ implementation.
 An RFC is a folder, `.telltale/rfcs/NNNN-slug/`: `design.md` is the prose,
 `decisions.yaml` the graded rows, `phases/pN.yaml` the log of phase N. Read with
 `telltale show NNNN` (rows and logs at a glance), `telltale show NNNN ROW`, and
-`telltale show NNNN pN`. **Write the log only with `telltale log`**: it stamps the
+`telltale show NNNN pN`. Begin with `telltale start NNNN pN`: the phase becomes
+active, so the commands below may leave out `NNNN pN`, and `telltale done` checks
+and ends it. **Write the log only with `telltale log`**: it stamps the
 instant, copies the row's grade as it stands, derives the action the grade
 allows, refuses evidence nobody can locate, and only ever appends. Hand edits to
 the YAML are refused. Never edit the RFC from inside a phase: not the prose, not
@@ -57,7 +59,8 @@ governs it; and **the decisions the plan needs that the RFC does not settle.**
 
 That third list is what this exists for. A gap found there costs a paragraph;
 the same gap found in review costs a re-implementation. Record the plan with
-`telltale log note NNNN pN "..."`.
+`telltale log plan "..."`: while the phase is active, code edits are refused
+until it is logged, and so is any edit to the RFC itself.
 
 **Readiness gate:** three or more load-bearing entries in that list means the RFC
 is not ready to execute. Report and stop.
@@ -140,6 +143,17 @@ a note: `telltale log note 14 p2 "Deliberately not applied: §5.3's write-throug
 cache. The store is already behind the repository seam; no measured pressure."`
 Without it, a reader who finds the code disagreeing with a sketch cannot tell
 whether it was seen and declined or missed.
+
+## Several agents on one phase
+
+A subagent started during an active phase is given the RFC's rows and how to
+log. It logs its own entries, with `--by` and its id, while it still knows why;
+if a file it edited is governed by a `LOCKED` row and no entry cites the row, its
+stop is blocked once. Split the work by file. Two agents editing one file in one
+phase is reported by `telltale status` and `telltale done`, and usually means the
+phase was too big for one writer: say so in a note, so the author can split it.
+Agents in separate worktrees log on separate branches, and those logs conflict
+when merged: keep one writer per phase per branch.
 
 ## Failure modes
 

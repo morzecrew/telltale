@@ -29,7 +29,69 @@ class Hooks(unittest.TestCase):
         self.tmp.cleanup()
 
     def decision(self, done: subprocess.CompletedProcess[str]) -> str | None:
-        return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] if done.stdout.strip() else None
+        return json.loads(done.stdout)["hookSpecificOutput"].get("permissionDecision") if done.stdout.strip() else None
+
+    def added(self, done: subprocess.CompletedProcess[str]) -> str:
+        return json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"] if done.stdout.strip() else ""
+
+    def edit(self, path: str, mode: str = "pre-edit", **extra: object) -> subprocess.CompletedProcess[str]:
+        return hook(self.root, mode, {"session_id": "s1", "tool_name": "Edit", "tool_input": {"file_path": path}, **extra})
+
+    def test_the_governing_row_is_shown_once_per_agent(self) -> None:
+        first = self.added(self.edit("src/store.py"))
+        self.assertIn("RFC 0001 row 1 (LOCKED), over src/store.py: Redis.", first)
+        self.assertIn("LOCKED, log a halt and stop", first)
+        self.assertEqual(self.added(self.edit("src/store.py")), "")
+        self.assertIn("row 1", self.added(self.edit("src/store.py", agent_id="agent-2")))
+        self.assertEqual(self.added(self.edit("README.md")), "")
+
+    def test_an_active_phase_wants_a_plan_and_leaves_its_rfc_alone(self) -> None:
+        telltale(self.root, "start", "1", "p1")
+        done = self.edit("src/store.py")
+        self.assertEqual(self.decision(done), "deny")
+        self.assertIn("has no plan yet", done.stdout)
+        telltale(self.root, "log", "plan", "store.py")
+        self.assertNotEqual(self.decision(self.edit("src/store.py")), "deny")
+        done = self.edit(str(self.folder / "design.md"))
+        self.assertEqual(self.decision(done), "deny")
+        self.assertIn("never edits its RFC", done.stdout)
+
+    def bash(self, writes: dict[str, str], **extra: object) -> subprocess.CompletedProcess[str]:
+        event = {"session_id": "s1", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "cat > f <<EOF"}, **extra}
+        hook(self.root, "pre-bash", event)
+        for rel, text in writes.items():
+            (self.root / rel).write_text(text)
+        return hook(self.root, "post-bash", event)
+
+    def test_a_file_written_from_the_shell_gets_what_an_edit_gets(self) -> None:
+        self.assertIn("RFC 0001 row 1 (LOCKED), over src/store.py: Redis.", self.added(self.bash({"src/store.py": "b\n"})))
+        self.assertEqual(self.added(self.bash({"src/store.py": "c\n"})), "")
+        self.assertEqual(self.bash({"README.md": "x\n"}).stdout, "")
+        self.bash({"src/other.py": "x\n"}, tool_use_id="t2", hook_event_name="PostToolUseFailure")
+        self.assertEqual(list((self.root / ".git" / "telltale" / "bash").iterdir()), [])
+        telltale(self.root, "start", "1", "p1")
+        done = self.bash({"src/new.py": "x\n"})
+        self.assertEqual(json.loads(done.stdout)["decision"], "block")
+        self.assertIn("changed src/new.py while phase 1", done.stdout)
+
+    def test_a_subagent_gets_the_rows_and_answers_for_its_own_files(self) -> None:
+        self.assertEqual(hook(self.root, "subagent-start", {"agent_id": "a1", "agent_type": "Explore"}).stdout, "")
+        telltale(self.root, "start", "1", "p1")
+        telltale(self.root, "log", "plan", "split by file")
+        ctx = self.added(hook(self.root, "subagent-start", {"agent_id": "a1", "agent_type": "general-purpose"}))
+        self.assertIn("1 LOCKED: Redis. [governs src/**]", ctx)
+        self.assertIn("--by a1", ctx)
+        (self.root / "src" / "store.py").write_text("b\n")
+        self.edit("src/store.py", "post-edit", agent_id="a1")
+        (self.root / "README.md").write_text("docs\n")
+        self.edit("README.md", "post-edit", agent_id="a2")
+        other = hook(self.root, "subagent-stop", {"session_id": "s1", "agent_id": "a2", "stop_hook_active": False})
+        self.assertEqual(other.stdout, "")
+        mine = hook(self.root, "subagent-stop", {"session_id": "s1", "agent_id": "a1", "stop_hook_active": False})
+        self.assertEqual(json.loads(mine.stdout)["decision"], "block")
+        self.assertIn("LOCKED row 1 governs src/store.py", mine.stdout)
+        self.edit("src/store.py", "post-edit", agent_id="a2")
+        self.assertIn("edited by more than one agent: src/store.py (a1, a2)", telltale(self.root, "status").stdout)
 
     def test_hand_edits_to_the_yaml_are_refused_and_the_prose_is_not(self) -> None:
         for name in ("decisions.yaml", "phases/p1.yaml"):

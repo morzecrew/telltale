@@ -58,7 +58,11 @@ the question still gets answered, by whoever reaches it first, invisibly.
 - **State the value, not where to find it.** A row that says "the default the option declares" leaves the executor to guess; one that says the default is `rwc`, or names `path::Symbol` that declares it, does not. The same for messages (verbatim, with named placeholders), bounds, and orderings.
 - **One obligation per row.** A row packing seven obligations gets one of them dropped.
 - **`--path` on a row that governs files.** It is what lets the stop hook catch silence: a `LOCKED` row whose files the branch changed and no entry cites. A row without paths is never checked for silence.
-- **Self-contained.** The row is the contract the next session reads first; it must not need the prose to be understood.
+- **Self-contained.** The row is the contract the next session reads first, and the one shown to an agent as it edits a file the row governs; it must not need the prose to be understood.
+
+## Sizing a phase
+
+A phase is one writer's work: one session, which may hand read-only work or work on separate files to subagents. A phase that needs several agents editing the same files at once is too big; split it, so each phase's log has one account of what happened.
 
 ## Reconciling what execution learned
 
