@@ -1,12 +1,15 @@
 # Working in telltale
 
+telltale is a Claude Code plugin: `plugin/` is what installs, everything else
+is for working on it.
+
 ## Commands
 
 ```sh
-gofmt -l .                 # must print nothing
-go vet ./...
-go test -race ./...
-go build ./cmd/telltale
+cd tests && python3 -m unittest discover -s . -p 'test_*.py'
+claude plugin validate --strict plugin
+claude plugin validate --strict .claude-plugin/marketplace.json
+python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-rules CHANGELOG.md
 ```
 
 ## Rules
@@ -14,14 +17,10 @@ go build ./cmd/telltale
 - [docs/charter.md](docs/charter.md) is what telltale is for. A pull request
   names the goal it moves (G1 to G4) and the cheapest check that shows it; a
   change outside the charter's scope waits for the charter to change first.
-
-- `internal/core` imports no adapter and does no I/O: no `os`, no `os/exec`.
-  A new capability that touches the host is a port in `core/ports.go` and an
-  adapter under `internal/adapters/`. See `docs/architecture.md`.
-- A harness reaches telltale through the CLI: the `--json` report, or
-  `telltale hook <harness> <event>`. A harness's decisions live in
-  `internal/harness/<name>`, which imports `core` and no adapter;
-  `cmd/telltale` wires them to the adapters.
+- The scripts and hooks use the Python standard library only, and a hook that
+  cannot run lets the session carry on.
+- `plugin/skills/` holds skills that started in morzecrew/agent-skills. A
+  change of general value is offered there too.
 - New logic carries its test. A bug fix carries the test that failed before it.
 - Commit messages and pull request titles follow the `gitmoji-conventional`
   skill; check one with

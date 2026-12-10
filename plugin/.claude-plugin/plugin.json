@@ -1,0 +1,10 @@
+{
+  "name": "telltale",
+  "version": "0.1.0",
+  "description": "Design docs an agent executes and logs it keeps honest: graded RFC decision rows, one log per phase recording every departure, checked as they are written and folded back into the RFC.",
+  "homepage": "https://github.com/morzecrew/telltale",
+  "repository": "https://github.com/morzecrew/telltale",
+  "license": "MIT",
+  "author": { "name": "morzecrew" },
+  "keywords": ["rfc", "design-docs", "spec", "execution-log", "adr"]
+}

@@ -3,12 +3,12 @@
   "owner": {
     "name": "morzecrew"
   },
-  "description": "telltale: requirements checked against the logs your code prints.",
+  "description": "telltale: graded RFCs and per-phase execution logs for Claude Code.",
   "plugins": [
     {
       "name": "telltale",
-      "source": "./plugins/claude-code",
-      "description": "Pin requirements as log-trace checks before the code, and keep the session working until they pass."
+      "source": "./plugin",
+      "description": "Write graded RFCs, log every departure per phase, check both as they are written, and fold accepted entries back into the RFC."
     }
   ]
 }
