@@ -608,12 +608,12 @@ class Report:
             self.hand_edited.append(where)
 
     def lines(self) -> list[str]:
-        """The problems, then how to undo the hand edit behind a problem in a file only telltale writes."""
+        """The problems, then how to undo a hand edit behind a problem in a file the telltale command writes."""
         if not self.hand_edited:
             return self.problems
-        return [*self.problems, (f"HINT only telltale writes {', '.join(self.hand_edited)}, and it never writes a problem: "
-                                 "undo the hand edit (git checkout -- FILE, or from the commit before it) and make the "
-                                 "change with the telltale command (telltale --help)")]
+        return [*self.problems, (f"HINT the telltale command writes {', '.join(self.hand_edited)}: if a hand edit caused a "
+                                 "problem above, undo it (git checkout -- FILE, or from the commit before it) and make the "
+                                 "change with the command (telltale --help)")]
 
 
 def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
