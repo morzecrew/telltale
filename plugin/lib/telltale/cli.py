@@ -40,6 +40,7 @@ Exit 0 on success, 1 on a refusal or usage error, 2 when check or pending --chec
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -47,6 +48,15 @@ from . import core, yamlish
 from .core import TelltaleError
 
 TEMPLATE = Path(__file__).with_name("design-template.md")
+MANIFEST = Path(__file__).resolve().parents[2] / ".claude-plugin" / "plugin.json"
+
+
+def version() -> str:
+    """The plugin's version, from the manifest a release is tagged from."""
+    try:
+        return str(json.loads(MANIFEST.read_text())["version"])
+    except (OSError, ValueError, KeyError):
+        return "unknown"
 
 
 def cmd_list(root: Path, a: argparse.Namespace) -> int:
@@ -363,6 +373,7 @@ def choice_args(s: argparse.ArgumentParser) -> None:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="telltale", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--root", help="repository root (default: the git top level of the working directory)")
+    p.add_argument("--version", action="version", version=f"telltale {version()}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list").set_defaults(fn=cmd_list)
