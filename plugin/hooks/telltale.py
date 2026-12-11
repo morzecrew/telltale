@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """telltale's Claude Code hooks.
 
-  telltale.py session-start   SessionStart: one line saying where the RFCs are and how to write them
+  telltale.py session-start   SessionStart: one line saying where the specs are and how to write them
   telltale.py pre-edit        PreToolUse on Edit|Write|MultiEdit|NotebookEdit: refuse hand edits to
                               .telltale/**/*.yaml; during an active phase, refuse code edits until the
                               plan is logged and edits to the phase's own design.md; otherwise, the
@@ -17,7 +17,7 @@
   telltale.py subagent-start  SubagentStart: give a subagent the active phase's rows and how to log
   telltale.py subagent-stop   SubagentStop: the files this subagent edited answer to the silence check;
                               block its stop once with what failed
-  telltale.py stop            Stop: check every RFC the branch changed, append-only and silence
+  telltale.py stop            Stop: check every spec the branch changed, append-only and silence
                               included, and block the stop once with what failed
 
 A problem from post-edit goes back on stderr with exit 2. Every other failure
@@ -30,7 +30,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +41,14 @@ BIN = Path(__file__).resolve().parent.parent / "bin" / "telltale"
 OWNER = re.compile(r"\btelltale\b[^\n;&|]*\s--owner\b")
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"}
 RULES = ("When reality contradicts a row: LOCKED, log a halt and stop; ASSUMED, log the departure and carry on; OPEN, "
-         "log the decision. A choice no row covers is --decision unlisted with --proposal (the row, value stated). "
-         "Log before acting.")
+         "take its lean if it has one and log the decision. A choice no row covers is --decision unlisted with --proposal "
+         "(the row, value stated). Name what you passed over with --option (repeat it) and your pick with --lean, so the "
+         "owner can flip the choice later; on a halt they are the owner's menu. Short of a halt, pick, log and carry on "
+         "rather than stop to ask. Log before acting.")
+
+
+def lean_of(r: dict[str, Any]) -> str:
+    return f" Lean: {str(r['lean']).strip()[:200]}." if r.get("lean") and r.get("grade") == "OPEN" else ""
 
 
 def agent_of(event: dict[str, Any]) -> str:
@@ -95,15 +100,16 @@ def deny(reason: str) -> int:
 
 
 def session_start(event: dict[str, Any], root: Path) -> int:
-    rfcs = core.all_rfcs(root)
-    if not rfcs:
+    specs = core.all_specs(root)
+    if not specs:
         return 0
     act = core.active(root)
     if act:
-        print(f"telltale: phase {act.phase} of RFC {act.rfc:04d} is active (telltale status).")
-    print(f"This repository keeps {len(rfcs)} RFC(s) in .telltale/rfcs/NNNN-slug/: design.md (prose), "
-          "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list` and "
-          "`telltale show NNNN`; write rows and log entries only with `telltale row ...` and `telltale log ...`"
+        print(f"telltale: phase {act.phase} of spec {act.spec:04d} is active (telltale status).")
+    print(f"This repository keeps {len(specs)} spec(s) in .telltale/specs/NNNN-slug/: design.md (prose), "
+          "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list`, "
+          "`telltale show NNNN`, and `telltale rows PATH` for the rows over a file; write rows and log entries only "
+          "with `telltale row ...` and `telltale log ...`"
           f" (the command is {BIN} if `telltale` is not on PATH).")
     return 0
 
@@ -118,33 +124,33 @@ def pre_edit(event: dict[str, Any], root: Path) -> int:
                     "(telltale --help lists every verb).")
     act = core.active(root)
     if act:
-        rfc = core.get_rfc(root, str(act.rfc))
-        if rel == rfc.rel(rfc.design):
-            return deny(f"phase {act.phase} of RFC {rfc.number:04d} is active, and a phase never edits its RFC: what the "
+        spec = core.get_spec(root, str(act.spec))
+        if rel == spec.rel(spec.design):
+            return deny(f"phase {act.phase} of spec {spec.number:04d} is active, and a phase never edits its spec: what the "
                         "design gets wrong goes in an entry's --proposal. `telltale done` ends the phase.")
-        if not rel.startswith(".telltale/") and not core.has_plan(rfc, act.phase):
-            return deny(f"phase {act.phase} of RFC {rfc.number:04d} is active and has no plan yet. Log it first: "
+        if not rel.startswith(".telltale/") and not core.has_plan(spec, act.phase):
+            return deny(f"phase {act.phase} of spec {spec.number:04d} is active and has no plan yet. Log it first: "
                         'telltale log plan "..." with the files you will touch, the row behind each non-trivial choice, '
-                        "and the decisions the RFC does not settle.")
+                        "and the decisions the spec does not settle.")
     shown = row_context(root, event, [rel], act)
     return context("PreToolUse", shown) if shown else 0
 
 
 def row_context(root: Path, event: dict[str, Any], rels: list[str], act: core.Active | None) -> str:
     """The rows governing these files that this session and agent have not been shown yet."""
-    keys: dict[str, tuple[core.Rfc, dict[str, Any], str]] = {}
+    keys: dict[str, tuple[core.Spec, dict[str, Any], str]] = {}
     for rel in rels:
-        for rfc, r in core.governing(root, rel):
-            keys.setdefault(f"{rfc.number}#{r.get('id')}", (rfc, r, rel))
+        for spec, r in core.governing(root, rel):
+            keys.setdefault(f"{spec.number}#{r.get('id')}", (spec, r, rel))
     fresh = first_seen(root, event, list(keys)) if keys else []
     if not fresh:
         return ""
     phase = f"p{act.phase}" if act else "pN"
     lines = [f"telltale: {', '.join(rels[:5])} {'is' if len(rels) == 1 else 'are'} governed by:"]
     for k in fresh:
-        rfc, r, rel = keys[k]
+        spec, r, rel = keys[k]
         text = str(r.get("text", "")).strip()
-        lines.append(f"- RFC {rfc.number:04d} row {r.get('id')} ({r.get('grade') or 'LOCKED'}), over {rel}: {text[:600]}")
+        lines.append(f"- Spec {spec.number:04d} row {r.get('id')} ({r.get('grade') or 'LOCKED'}), over {rel}: {text[:600]}{lean_of(r)}")
     lines.append(f"{RULES} (telltale log add {keys[fresh[0]][0].number} {phase} --decision ROW ...)")
     return "\n".join(lines)
 
@@ -158,10 +164,10 @@ def pre_bash(event: dict[str, Any], root: Path) -> int:
     if OWNER.search(command):
         return deny("--owner marks a change to a LOCKED row, which is the owner's act. Log the conflict "
                     "(telltale log add ... with the row; LOCKED means halted) and ask the owner to run it themselves.")
-    if core.rfcs_dir(root).is_dir():  # post-bash reads which files this command wrote: shell redirections pass no Edit hook
+    if core.specs_dir(root).is_dir():  # post-bash reads which files this command wrote: shell redirections pass no Edit hook
         mark = bash_mark(root, event)
         mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.write_text(str(time.time_ns()))
+        mark.write_text("")
     return 0
 
 
@@ -169,7 +175,9 @@ def post_bash(event: dict[str, Any], root: Path) -> int:
     mark = bash_mark(root, event)
     if not mark.exists():
         return 0
-    start = int(mark.read_text() or 0)
+    # The mark's own mtime, not time.time_ns(): a file's mtime comes from the kernel's coarse clock, a tick behind the
+    # fine one, so a write in the same tick as the mark would look older than a time.time_ns() start and be missed.
+    start = mark.stat().st_mtime_ns
     mark.unlink(missing_ok=True)
     changed = []
     for line in (core.git(root, "status", "--porcelain", "--untracked-files=all") or "").splitlines():
@@ -185,10 +193,10 @@ def post_bash(event: dict[str, Any], root: Path) -> int:
     if act:
         for rel in changed:
             core.record_touch(root, str(event.get("session_id") or ""), agent_of(event), rel)
-        rfc = core.get_rfc(root, str(act.rfc))
-        if not core.has_plan(rfc, act.phase):
+        spec = core.get_spec(root, str(act.spec))
+        if not core.has_plan(spec, act.phase):
             print(json.dumps({"decision": "block", "reason": f"telltale: this command changed {', '.join(changed[:5])} while phase "
-                              f"{act.phase} of RFC {rfc.number:04d} has no plan. Log the plan now (telltale log plan \"...\") and "
+                              f"{act.phase} of spec {spec.number:04d} has no plan. Log the plan now (telltale log plan \"...\") and "
                               "change code only after it."}))
             return 0
     shown = row_context(root, event, changed, act)
@@ -199,39 +207,39 @@ def post_edit(event: dict[str, Any], root: Path) -> int:
     rel = rel_path(event, root)
     if rel and not rel.startswith(".telltale/") and core.active(root):
         core.record_touch(root, str(event.get("session_id") or ""), agent_of(event), rel)
-    m = re.match(r"^\.telltale/rfcs/(\d{4})-[^/]+/design\.md$", rel or "")
+    m = re.match(r"^\.telltale/specs/(\d{4})-[^/]+/design\.md$", rel or "")
     if not m:
         return 0
-    rfc = next((r for r in core.all_rfcs(root) if r.rel(r.design) == rel), None)
-    if rfc is None:
+    spec = next((r for r in core.all_specs(root) if r.rel(r.design) == rel), None)
+    if spec is None:
         return 0
     rep = core.Report()
-    core.check_design(rfc, rfc.rows() if rfc.rows_file.exists() else None, rep)
+    core.check_design(spec, spec.rows() if spec.rows_file.exists() else None, rep)
     if not rep.problems:
         return 0
     print(f"telltale: {rel} fails its check. Fix it now:\n" + "\n".join(rep.problems), file=sys.stderr)
     return 2
 
 
-def changed_rfcs(root: Path, base: str | None) -> list[core.Rfc]:
+def changed_specs(root: Path, base: str | None) -> list[core.Spec]:
     files = core.changed_files(root, base) if base else core.changed_files(root, "HEAD")
-    touched = {f.split("/")[2] for f in files if f.startswith(".telltale/rfcs/") and f.count("/") >= 3}
-    return [r for r in core.all_rfcs(root) if r.path.name in touched]
+    touched = {f.split("/")[2] for f in files if f.startswith(".telltale/specs/") and f.count("/") >= 3}
+    return [r for r in core.all_specs(root) if r.path.name in touched]
 
 
 def subagent_start(event: dict[str, Any], root: Path) -> int:
-    if str(event.get("agent_type") or "") in READ_ONLY_AGENTS or not core.rfcs_dir(root).is_dir():
+    if str(event.get("agent_type") or "") in READ_ONLY_AGENTS or not core.specs_dir(root).is_dir():
         return 0
     act = core.active(root)
     if act is None:
-        return context("SubagentStart", "This repository keeps RFCs in .telltale/rfcs/; `telltale show NNNN` reads one. "
+        return context("SubagentStart", "This repository keeps specs in .telltale/specs/; `telltale show NNNN` reads one. "
                                         "Never edit .telltale/ YAML by hand.")
-    rfc = core.get_rfc(root, str(act.rfc))
-    rows = [f"  {r.get('id')} {r.get('grade') or 'LOCKED'}: {str(r.get('text', '')).strip()[:300]}"
-            + (f" [governs {', '.join(r['paths'])}]" if r.get("paths") else "") for r in rfc.rows()["decisions"][:40]]
+    spec = core.get_spec(root, str(act.spec))
+    rows = [f"  {r.get('id')} {r.get('grade') or 'LOCKED'}: {str(r.get('text', '')).strip()[:300]}{lean_of(r)}"
+            + (f" [governs {', '.join(r['paths'])}]" if r.get("paths") else "") for r in spec.rows()["decisions"][:40]]
     who = agent_of(event)
-    head = (f"telltale: you are working inside phase {act.phase} of RFC {rfc.number:04d} ({rfc.title()}); its design is "
-            f"{rfc.rel(rfc.design)}. Its rows:")
+    head = (f"telltale: you are working inside phase {act.phase} of spec {spec.number:04d} ({spec.title()}); its design is "
+            f"{spec.rel(spec.design)}. Its rows:")
     how = (f'Log with: telltale log add --decision ROW|unlisted --class CLASS --claim "..." --evidence path:line --by {who} '
            "(the phase is implied). Never edit .telltale/ YAML or the design. Edit only the files your task names; another "
            "agent may be working beside you.")
@@ -247,7 +255,7 @@ def subagent_stop(event: dict[str, Any], root: Path) -> int:
     if not mine or not base:
         return 0
     rep = core.Report()
-    core.check_silence(root, core.all_rfcs(root), base, rep, only=mine)
+    core.check_silence(root, core.all_specs(root), base, rep, only=mine)
     if rep.problems:
         print(json.dumps({"decision": "block", "reason": "telltale: files you edited are governed by LOCKED rows and no entry "
                           "cites them. Log each before you finish (--by " + agent_of(event) + "):\n" + "\n".join(rep.problems)}))
@@ -255,18 +263,18 @@ def subagent_stop(event: dict[str, Any], root: Path) -> int:
 
 
 def stop(event: dict[str, Any], root: Path) -> int:
-    if event.get("stop_hook_active") or not core.rfcs_dir(root).is_dir():
+    if event.get("stop_hook_active") or not core.specs_dir(root).is_dir():
         return 0
     base = core.merge_base(root)
     rep = core.Report()
-    mine = changed_rfcs(root, base)
-    for rfc in mine:
-        core.check_rfc(rfc, rep)
+    mine = changed_specs(root, base)
+    for spec in mine:
+        core.check_spec(spec, rep)
     if base:
         core.check_against_base(root, mine, base, rep)
-        core.check_silence(root, core.all_rfcs(root), base, rep)
+        core.check_silence(root, core.all_specs(root), base, rep)
     if rep.problems:
-        reason = "telltale: the RFCs this branch touched fail their check. Fix them before you stop:\n"
+        reason = "telltale: the specs this branch touched fail their check. Fix them before you stop:\n"
         print(json.dumps({"decision": "block", "reason": reason + "\n".join(rep.problems)}))
     return 0
 

@@ -1,6 +1,6 @@
 ---
-name: flag-dont-flip
-description: Use when implementing a phase of an RFC that carries graded decisions, when a decision needs to change mid-implementation, or when code has drifted from its RFC. Not for authoring the design, and not for changes with no design document.
+name: spec-log
+description: Use when implementing a phase of a spec that carries graded decisions, when a decision needs to change mid-implementation, or when code has drifted from its spec. Not for authoring the design, and not for changes with no design document.
 ---
 
 # Flag, Don't Flip
@@ -13,13 +13,13 @@ longer holds is worth knowing; acting on it without recording it destroys that,
 and leaves a codebase disagreeing with its own design with nothing to say when or
 why.
 
-If work is underway, no RFC exists, and the change is clearly load-bearing, say
-so and hand off to `rfc-writer` rather than inventing decisions inside the
+If work is underway, no spec exists, and the change is clearly load-bearing, say
+so and hand off to `spec-writer` rather than inventing decisions inside the
 implementation.
 
 ## Where things are
 
-An RFC is a folder, `.telltale/rfcs/NNNN-slug/`: `design.md` is the prose,
+A spec is a folder, `.telltale/specs/NNNN-slug/`: `design.md` is the prose,
 `decisions.yaml` the graded rows, `phases/pN.yaml` the log of phase N. Read with
 `telltale show NNNN` (rows and logs at a glance), `telltale show NNNN ROW`, and
 `telltale show NNNN pN`. Begin with `telltale start NNNN pN`: the phase becomes
@@ -27,7 +27,7 @@ active, so the commands below may leave out `NNNN pN`, and `telltale done` check
 and ends it. **Write the log only with `telltale log`**: it stamps the
 instant, copies the row's grade as it stands, derives the action the grade
 allows, refuses evidence nobody can locate, and only ever appends. Hand edits to
-the YAML are refused. Never edit the RFC from inside a phase: not the prose, not
+the YAML are refused. Never edit the spec from inside a phase: not the prose, not
 a row. Your entry **is** the amendment proposal.
 
 ## The grade decides the action
@@ -36,7 +36,7 @@ a row. Your entry **is** the amendment proposal.
 |---|---|---|---|
 | `LOCKED` | **Halt.** Log it, stop, escalate. | `halted` | Proceed — not even when the alternative is obviously better. |
 | `ASSUMED` | **Depart.** Log it, build the better option, carry on. | `departed` | Halt. You were licensed to decide this. |
-| `OPEN` | **Decide.** Log the choice and why, carry on. | `decided` | Halt, or hand back half an implementation. |
+| `OPEN` | **Decide.** Take the row's lean if it has one; log the choice and what you passed over, carry on. | `decided` | Halt, ask, or hand back half an implementation. |
 | unlisted | **Decide, and owe a row.** Log it with the row it proposes. | `decided` | Treat it as `OPEN`. |
 
 Two symmetric failures. **Flipping a lock** leaves the design fiction and nobody
@@ -55,17 +55,17 @@ A row with no grade (an old table's "proposed" or "settled") is treated as
 
 Produce a plan and **never write code in the same turn as the plan.** The plan
 carries: files touched, one line each; for every non-trivial choice, which row
-governs it; and **the decisions the plan needs that the RFC does not settle.**
+governs it; and **the decisions the plan needs that the spec does not settle.**
 
 That third list is what this exists for. A gap found there costs a paragraph;
 the same gap found in review costs a re-implementation. Record the plan with
 `telltale log plan "..."`: while the phase is active, code edits are refused
-until it is logged, and so is any edit to the RFC itself.
+until it is logged, and so is any edit to the spec itself.
 
-**Readiness gate:** three or more load-bearing entries in that list means the RFC
+**Readiness gate:** three or more load-bearing entries in that list means the spec
 is not ready to execute. Report and stop.
 
-Read the RFC's rejected alternatives before any code. Those are the shapes the
+Read the spec's rejected alternatives before any code. Those are the shapes the
 implementation will keep reaching for, and each one was already argued down.
 
 ## Write the entry before you act
@@ -77,13 +77,16 @@ describes what was built rather than what was decided.
 telltale log add 14 p2 --decision 3 --class spec-gap \
   --claim "sessions cannot live in Redis; this deployment has no Redis service" \
   --evidence infra/compose.yaml:1-40 \
-  --proposal "LOCKED: sessions live in Postgres until a Redis service is provisioned"
+  --proposal "LOCKED: sessions live in Postgres until a Redis service is provisioned" \
+  --option "provision Redis: a new service to run" \
+  --option "Postgres sessions: one less service, slower reads" --lean "Postgres sessions"
 ```
 
 - `--decision` is the row's id, or `unlisted` (then `--proposal` is required).
 - `--claim` is one sentence: what reality says that the row does not. Not what you did about it.
 - `--evidence` must be locatable by someone else: `path`, `path:line`, `path:start-end`, or a backticked command followed by its output. The command checks a path exists and the lines are inside it.
 - `--proposal` is the row this proposes, written as the row would read. **State the value, not where to find it**: the literal default, the exact message, the bound.
+- `--option` (repeat it) is an alternative you passed over and what it would cost; `--lean` is the one you took or would take. They are what lets the owner flip the choice later without the conversation: `telltale done` lists every decided and departed entry with them. On a halt they are the owner's menu; give them every time.
 - `--attempt N` when this is not the first attempt at the phase.
 
 Rationale is a mechanism, not a preference. "Cleaner" and "more idiomatic" are
@@ -92,13 +95,25 @@ not reasons; they are the sound of drift being written down as discovery.
 Departures that change a **contract** (error kinds, retry semantics, ordering,
 public surface) are logged even when they look like implementation detail.
 
+## Decide, don't ask
+
+Short of a halt, a choice an `OPEN` row, an `ASSUMED` row or no row leaves you
+is yours: pick, log it with its options and your lean, and carry on. The owner
+reviews every such choice at once in the list `telltale done` prints, and flips
+the few that matter. Stopping to ask about each one costs the round-trip the
+grades exist to save. With the owner in the conversation, ask only before a
+choice no row covers that is hard to undo (a persisted format, a public name, a
+migration), and ask with the options and your lean.
+
 ## Halting on a `LOCKED` row is a success
 
 When the command answers `STOP`, stop. Stopping with working code and an
 unfinished phase is the correct outcome. Say it plainly:
 
 > Halted on 3 (`LOCKED`): sessions in Redis. This environment has no Redis
-> service. Entry p2#4. Needs a human decision.
+> service. Entry p2#4. Options: provision Redis (a new service to run);
+> Postgres sessions (one less service, slower reads). I lean to Postgres.
+> Needs a human decision.
 
 Not "I went ahead with Postgres sessions since Redis wasn't available, let me
 know if you want it changed." That is a flip wearing a disclaimer. Changing a
@@ -108,9 +123,9 @@ know if you want it changed." That is a flip wearing a disclaimer. Changing a
 
 | `--class` | Test | What it means |
 |---|---|---|
-| `discovery` | No — only building it revealed this | Healthy. The RFC was right to be silent. |
-| `spec-gap` | Yes — the RFC was silent, or pitched at the wrong altitude | The design process missed something. |
-| `drift` | Yes — the RFC covered it and it was built otherwise anyway | **A defect.** A record of a mistake, not of a decision. |
+| `discovery` | No — only building it revealed this | Healthy. The spec was right to be silent. |
+| `spec-gap` | Yes — the spec was silent, or pitched at the wrong altitude | The design process missed something. |
+| `drift` | Yes — the spec covered it and it was built otherwise anyway | **A defect.** A record of a mistake, not of a decision. |
 | `irreducible` | Neither — no amount of design settles it | Stop and spike. Ship the information, not the code. |
 
 `drift` should be zero. The count is derived from the entries, so it cannot be
@@ -127,8 +142,14 @@ on the branch cites the row. Compliant work in that area owes an entry too, a
 ```bash
 telltale log add 14 p2 --decision 3 --kind resolved \
   --claim "touched the session store; sessions stayed in Redis as decided" \
-  --evidence src/session/store.py:12-40
+  --evidence '`pytest tests/test_session.py -k redis -q` 4 passed'
 ```
+
+**Prove the row held, not where the code is.** A `path:line` tells a reader
+where to look; a run of the test that would fail if the row were broken, with
+its output, tells them it held. Cite that run when one exists. When no test
+exercises the row, cite the code and say so in the claim: that gap is the first
+thing a reviewer looks for.
 
 A close-out takes no `--class` (nothing diverged); its action is `decided`.
 `--kind blocked` records a halt that is not a contradiction (a missing service,
@@ -146,7 +167,7 @@ whether it was seen and declined or missed.
 
 ## Several agents on one phase
 
-A subagent started during an active phase is given the RFC's rows and how to
+A subagent started during an active phase is given the spec's rows and how to
 log. It logs its own entries, with `--by` and its id, while it still knows why;
 if a file it edited is governed by a `LOCKED` row and no entry cites the row, its
 stop is blocked once. Split the work by file. Two agents editing one file in one
@@ -157,10 +178,10 @@ when merged: keep one writer per phase per branch.
 
 ## Failure modes
 
-- **Plan theatre.** A plan that restates the RFC and lists no unsettled decisions has skipped the only step that pays.
+- **Plan theatre.** A plan that restates the spec and lists no unsettled decisions has skipped the only step that pays.
 - **Grade inflation.** Marking rows `LOCKED` by default makes halting routine, and routine halts get waved through. Most rows are `ASSUMED`.
 - **Proposals nobody answers.** `telltale pending NNNN` lists them until the author adds a row (`--from pN#K`) or declines it. Without that half the log is a private diary.
 
 ## Related skills
 
-- `rfc-writer` — writes the design, grades the rows, and answers the proposals this skill's entries make.
+- `spec-writer` — writes the design, grades the rows, and answers the proposals this skill's entries make.

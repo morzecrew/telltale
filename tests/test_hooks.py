@@ -21,7 +21,7 @@ class Hooks(unittest.TestCase):
         (self.root / "src" / "store.py").write_text("a\n")
         for args in (("new", "Sessions"), ("row", "add", "1", "--grade", "LOCKED", "--text", "Redis.", "--path", "src/**")):
             self.assertEqual(telltale(self.root, *args).returncode, 0)
-        self.folder = next((self.root / ".telltale" / "rfcs").iterdir())
+        self.folder = next((self.root / ".telltale" / "specs").iterdir())
         commit_all(self.root, "base")
         git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
 
@@ -39,13 +39,21 @@ class Hooks(unittest.TestCase):
 
     def test_the_governing_row_is_shown_once_per_agent(self) -> None:
         first = self.added(self.edit("src/store.py"))
-        self.assertIn("RFC 0001 row 1 (LOCKED), over src/store.py: Redis.", first)
+        self.assertIn("Spec 0001 row 1 (LOCKED), over src/store.py: Redis.", first)
         self.assertIn("LOCKED, log a halt and stop", first)
         self.assertEqual(self.added(self.edit("src/store.py")), "")
         self.assertIn("row 1", self.added(self.edit("src/store.py", agent_id="agent-2")))
         self.assertEqual(self.added(self.edit("README.md")), "")
 
-    def test_an_active_phase_wants_a_plan_and_leaves_its_rfc_alone(self) -> None:
+    def test_an_open_rows_lean_comes_with_it(self) -> None:
+        self.assertEqual(telltale(self.root, "row", "add", "1", "--grade", "OPEN", "--text", "Cache key.", "--path", "src/**",
+                                  "--option", "tenant", "--option", "tenant and user", "--lean", "tenant and user").returncode, 0)
+        shown = self.added(self.edit("src/store.py"))
+        self.assertIn("row 2 (OPEN), over src/store.py: Cache key. Lean: tenant and user.", shown)
+        self.assertIn("row 1 (LOCKED), over src/store.py: Redis.\n", shown)
+        self.assertIn("--option", shown)
+
+    def test_an_active_phase_wants_a_plan_and_leaves_its_spec_alone(self) -> None:
         telltale(self.root, "start", "1", "p1")
         done = self.edit("src/store.py")
         self.assertEqual(self.decision(done), "deny")
@@ -54,7 +62,7 @@ class Hooks(unittest.TestCase):
         self.assertNotEqual(self.decision(self.edit("src/store.py")), "deny")
         done = self.edit(str(self.folder / "design.md"))
         self.assertEqual(self.decision(done), "deny")
-        self.assertIn("never edits its RFC", done.stdout)
+        self.assertIn("never edits its spec", done.stdout)
 
     def bash(self, writes: dict[str, str], **extra: object) -> subprocess.CompletedProcess[str]:
         event = {"session_id": "s1", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "cat > f <<EOF"}, **extra}
@@ -64,7 +72,7 @@ class Hooks(unittest.TestCase):
         return hook(self.root, "post-bash", event)
 
     def test_a_file_written_from_the_shell_gets_what_an_edit_gets(self) -> None:
-        self.assertIn("RFC 0001 row 1 (LOCKED), over src/store.py: Redis.", self.added(self.bash({"src/store.py": "b\n"})))
+        self.assertIn("Spec 0001 row 1 (LOCKED), over src/store.py: Redis.", self.added(self.bash({"src/store.py": "b\n"})))
         self.assertEqual(self.added(self.bash({"src/store.py": "c\n"})), "")
         self.assertEqual(self.bash({"README.md": "x\n"}).stdout, "")
         self.bash({"src/other.py": "x\n"}, tool_use_id="t2", hook_event_name="PostToolUseFailure")
@@ -110,10 +118,10 @@ class Hooks(unittest.TestCase):
 
     def test_post_edit_returns_a_design_problem_with_exit_2(self) -> None:
         design = self.folder / "design.md"
-        design.write_text(design.read_text().replace("# RFC 0001", "# RFC 0009"))
+        design.write_text(design.read_text().replace("# Spec 0001", "# Spec 0009"))
         done = hook(self.root, "post-edit", {"tool_name": "Edit", "tool_input": {"file_path": str(design)}})
         self.assertEqual(done.returncode, 2)
-        self.assertIn("the title says RFC 0009", done.stderr)
+        self.assertIn("the title says spec 0009", done.stderr)
 
     def test_stop_blocks_once_on_silence_then_lets_the_session_go(self) -> None:
         (self.root / "src" / "store.py").write_text("b\n")
@@ -124,7 +132,7 @@ class Hooks(unittest.TestCase):
         telltale(self.root, "log", "add", "1", "p1", "--decision", "1", "--kind", "resolved", "--claim", "still Redis", "--evidence", "src/store.py:1")
         self.assertEqual(hook(self.root, "stop", {"stop_hook_active": False}).stdout, "")
 
-    def test_session_start_speaks_only_where_rfcs_exist(self) -> None:
+    def test_session_start_speaks_only_where_specs_exist(self) -> None:
         self.assertIn("telltale log", hook(self.root, "session-start", {}).stdout)
         with tempfile.TemporaryDirectory() as empty:
             git_repo(Path(empty))

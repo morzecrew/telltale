@@ -9,29 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- An RFC is a folder, `.telltale/rfcs/NNNN-slug/`: `design.md` holds the prose, `decisions.yaml` the rows graded `LOCKED`, `ASSUMED` or `OPEN`, and `phases/pN.yaml` the log of phase N.
+- A spec is a folder, `.telltale/specs/NNNN-slug/`: `design.md` holds the prose, `decisions.yaml` the rows graded `LOCKED`, `ASSUMED` or `OPEN`, and `phases/pN.yaml` the log of phase N.
 
 - The `telltale` command writes the rows and the log entries: `new`, `row add|grade|amend|decline`, `log add|note`. An entry gets its row's grade, its instant and the action the grade allows, and evidence that cannot be located is refused, so a malformed entry cannot be written.
 
 - `telltale pending NNNN` lists the proposals no row or decline has answered; an accepted row names its entry with `--from pN#K`.
 
-- `telltale check` checks every RFC; with `--base REF` it also refuses a rewritten log entry, a removed row or a row changed without history, and a `LOCKED` row whose `--path` files changed with no entry citing it.
+- `telltale check` checks every spec; with `--base REF` it also refuses a rewritten log entry, a removed row or a row changed without history, and a `LOCKED` row whose `--path` files changed with no entry citing it.
 
-- `telltale render NNNN` prints an RFC with its rows and logs as Markdown, for people.
+- `telltale render NNNN` prints a spec with its rows and logs as Markdown, for people.
 
-- `telltale migrate` moves `rfcs/NNNN-*.md` and `logs/rfc-NNNN-pN.md` into `.telltale/` word for word, rewriting links across the repository.
+- `telltale rows PATH` lists the rows, across every spec, that govern a file or directory, so an agent reading code can find its contract without editing it.
 
-- The `rfc-writer` and `flag-dont-flip` skills, written for the command.
+- `telltale migrate` moves Markdown RFCs, `rfcs/NNNN-*.md` and `logs/rfc-NNNN-pN.md`, into `.telltale/specs/` word for word, rewriting links across the repository.
 
-- `telltale start NNNN pN` makes a phase active: `log add`, `log note` and the new `log plan` may leave out the RFC and phase, `telltale status` reports it, and `telltale done` checks it before ending it. Until its plan is logged, code edits are refused; until it ends, its RFC is read-only.
+- The `spec-writer` and `spec-log` skills, written for the command. Their names differ from the Markdown-era `rfc-writer` and `flag-dont-flip` a repository may still carry, so the two never answer to one name.
+
+- `telltale start NNNN pN` makes a phase active: `log add`, `log note` and the new `log plan` may leave out the spec and phase, `telltale status` reports it, and `telltale done` checks it before ending it. Until its plan is logged, code edits are refused; until it ends, its spec is read-only.
 
 - `/telltale:run NNNN pN` runs one phase from start to finish without supervision: start, plan, build, log, check, done, report.
 
 - The first time a session or a subagent edits a file a row governs, the row and what its grade asks are put in front of it, whether the file was written with an edit tool or from the shell.
 
+- A choice carries its options and a lean: `--option` and `--lean` on an `OPEN` row are the author's advice, shown to the builder at edit, and on a log entry what the builder passed over. `telltale done` lists every choice made on the owner's behalf, to flip; grading a row settles its options.
+
 - Subagents started during an active phase are given its rows and how to log. A subagent's stop is blocked once while a file it edited is governed by a `LOCKED` row no entry cites; `--by` names the writer of an entry.
 
-- Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while an RFC it touched fails its check.
+- Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
 ### Fixed
 

@@ -24,7 +24,7 @@ class Repo(unittest.TestCase):
         self.ok("new", "Sessions in Redis")
         self.ok("row", "add", "1", "--grade", "LOCKED", "--text", "Sessions live in Redis.", "--path", "src/**")
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "The TTL is 30 minutes.")
-        self.folder = next((self.root / ".telltale" / "rfcs").iterdir())
+        self.folder = next((self.root / ".telltale" / "specs").iterdir())
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -46,10 +46,10 @@ class Repo(unittest.TestCase):
 class Writing(Repo):
     def test_new_numbers_and_points_the_prose_at_the_rows(self) -> None:
         design = (self.folder / "design.md").read_text()
-        self.assertTrue(design.startswith("# RFC 0001 — Sessions in Redis"))
+        self.assertTrue(design.startswith("# Spec 0001 — Sessions in Redis"))
         self.assertIn("decisions.yaml", design)
         self.ok("new", "Second")
-        self.assertTrue((self.root / ".telltale" / "rfcs" / "0002-second" / "design.md").exists())
+        self.assertTrue((self.root / ".telltale" / "specs" / "0002-second" / "design.md").exists())
 
     def test_an_entry_gets_the_rows_grade_the_instant_and_the_action_the_grade_allows(self) -> None:
         self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "the client sets 60", "--evidence", "src/store.py:2")
@@ -129,7 +129,7 @@ class Checks(Repo):
         done = telltale(self.root, "check", *args)
         return [line for line in done.stdout.splitlines() if line.startswith("PROBLEM")]
 
-    def test_a_clean_rfc_passes(self) -> None:
+    def test_a_clean_spec_passes(self) -> None:
         self.assertEqual(self.problems(), [])
 
     def test_a_decision_table_in_the_prose_is_a_problem(self) -> None:
@@ -175,11 +175,25 @@ class Reading(Repo):
         self.assertIn("Drift count: 1.", rendered)
 
 
+class Governs(Repo):
+    def test_rows_names_the_contract_over_a_file_or_beneath_a_directory(self) -> None:
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "guide.md").write_text("g\n")
+        self.ok("row", "add", "1", "--grade", "OPEN", "--text", "The guide's   order.", "--path", "docs/guide.md",
+                "--option", "by task", "--option", "by module", "--lean", "by task")
+        out = self.ok("rows", "src/store.py", "README.md", "docs")
+        self.assertIn("src/store.py:\n  Spec 0001 row 1 (LOCKED): Sessions live in Redis. [src/**]\n", out)
+        self.assertIn("README.md: no row governs it", out)
+        self.assertIn("docs:\n  Spec 0001 row 3 (OPEN): The guide's order. Lean: by task. [docs/guide.md]", out)
+        self.assertIn("src/store.py:", self.ok("rows", str(self.root / "src" / "store.py")))
+        self.assertIn("is outside the repository", self.refused("rows", "/"))
+
+
 class Phases(Repo):
     def test_start_status_done_and_the_short_forms(self) -> None:
         self.assertIn("no active phase", self.ok("status"))
         out = self.ok("start", "1", "p1")
-        self.assertIn("active: phase 1 of RFC 0001", out)
+        self.assertIn("active: phase 1 of spec 0001", out)
         self.assertIn("[src/**]", out)
         self.ok("log", "plan", "store.py only; row 1 governs it")
         self.ok("log", "add", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", "README.md", "--by", "agent-7")
@@ -187,20 +201,20 @@ class Phases(Repo):
         entries = self.log()
         self.assertEqual([("plan" in e, e.get("by")) for e in entries], [(True, None), (False, "agent-7"), (False, "agent-7")])
         self.assertIn("plan logged", self.ok("status"))
-        self.assertIn("done: phase 1 of RFC 0001, 3 entries", self.ok("done"))
+        self.assertIn("done: phase 1 of spec 0001, 3 entries", self.ok("done"))
         self.assertIn("no active phase", self.ok("status"))
-        self.assertIn("name the RFC and phase", self.refused("log", "note", "x"))
+        self.assertIn("name the spec and phase", self.refused("log", "note", "x"))
         self.assertIn("**1. Plan**: store.py only", self.ok("render", "1"))
 
-    def test_a_phase_never_edits_its_rfc(self) -> None:
+    def test_a_phase_never_edits_its_spec(self) -> None:
         self.ok("start", "1", "p1")
         for args in (("row", "add", "1", "--grade", "ASSUMED", "--text", "t"), ("row", "grade", "1", "2", "OPEN", "--why", "w"),
                      ("row", "amend", "1", "2", "--text", "t", "--why", "w")):
-            self.assertIn("a phase never edits its RFC", self.refused(*args))
+            self.assertIn("a phase never edits its spec", self.refused(*args))
         self.ok("done")
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "t")
 
-    def test_done_refuses_while_the_rfc_fails_its_check(self) -> None:
+    def test_done_refuses_while_the_spec_fails_its_check(self) -> None:
         commit_all(self.root, "base")
         git(self.root, "update-ref", "refs/remotes/origin/HEAD", "HEAD")
         self.ok("start", "1", "p1")
@@ -220,6 +234,72 @@ class Phases(Repo):
         entries = self.log()
         self.assertEqual([e["n"] for e in entries], list(range(1, 17)))
         self.assertEqual(sorted(str(e["by"]) for e in entries), sorted(f"a{i}" for i in range(16)))
+
+
+class Choices(Repo):
+    def rows(self) -> list[dict[str, object]]:
+        return yamlish.load((self.folder / "decisions.yaml").read_text())["decisions"]
+
+    def test_an_open_row_carries_options_and_a_lean_until_grading_settles_it(self) -> None:
+        self.ok("row", "add", "1", "--grade", "OPEN", "--text", "The cache key.", "--option", "tenant and user: no sharing",
+                "--option", "tenant: shared across users", "--lean", "tenant and user")
+        self.assertEqual((self.rows()[2]["options"], self.rows()[2]["lean"]), (["tenant and user: no sharing", "tenant: shared across users"], "tenant and user"))
+        self.assertIn("belong to an OPEN row", self.refused("row", "add", "1", "--grade", "ASSUMED", "--text", "t", "--option", "a"))
+        self.assertIn("a choice among options", self.refused("row", "add", "1", "--grade", "OPEN", "--text", "t", "--lean", "a"))
+        self.assertIn("belong to an OPEN row", self.refused("row", "amend", "1", "2", "--option", "a", "--why", "w"))
+        self.assertIn("The author leans to: tenant and user.", self.ok("render", "1"))
+        self.assertIn("lean: tenant and user (over 2 option(s))", self.ok("start", "1", "p1"))
+        self.ok("done")
+        self.ok("row", "amend", "1", "3", "--lean", "tenant: shared across users", "--why", "the load test")
+        self.assertEqual(self.rows()[2]["lean"], "tenant: shared across users")
+        self.ok("row", "grade", "1", "3", "ASSUMED", "--why", "settled")
+        row = self.rows()[2]
+        self.assertNotIn("lean", row)
+        self.assertNotIn("options", row)
+        self.assertEqual([h["field"] for h in row["history"]], ["lean", "grade", "options", "lean"])  # type: ignore[index, union-attr]
+        self.ok("check")
+
+    def test_an_entry_names_what_it_passed_over_and_done_lists_it_for_the_owner(self) -> None:
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "store.py")
+        self.assertIn("a choice among options", self.refused("log", "add", "--decision", "2", "--class", "discovery", "--claim", "c",
+                                                             "--evidence", "README.md", "--lean", "x"))
+        self.assertIn("takes no --option", self.refused("log", "add", "--decision", "1", "--kind", "resolved", "--claim", "c",
+                                                        "--evidence", "README.md", "--option", "x"))
+        self.ok("log", "add", "--decision", "unlisted", "--class", "spec-gap", "--claim", "the spec names no cache size",
+                "--evidence", "README.md", "--proposal", "ASSUMED: the cache holds 1000 keys", "--option", "unbounded: memory grows",
+                "--option", "100 keys: too many misses", "--lean", "1000 keys")
+        halt = self.ok("log", "add", "--decision", "1", "--class", "discovery", "--claim", "Redis is gone in prod",
+                       "--evidence", "README.md", "--option", "keep Redis: a new cluster", "--option", "the database: one less service")
+        self.assertIn("Options: keep Redis: a new cluster; the database: one less service.", halt)
+        self.assertEqual(self.log()[1]["lean"], "1000 keys")
+        status = self.ok("status")
+        self.assertIn("chosen on the owner's behalf", status)
+        self.assertIn("p1#2 row unlisted (UNLISTED, decided): the spec names no cache size "
+                      "[over: unbounded: memory grows | 100 keys: too many misses; lean 1000 keys]", status)
+        self.assertIn("p1#3 row 1 (LOCKED, halted)", status)
+        self.ok("log", "add", "--decision", "2", "--class", "discovery", "--claim", "the client sets 60", "--evidence", "README.md")
+        self.assertIn("p1#4 row 2 (ASSUMED, departed): the client sets 60\n", self.ok("status"))
+        self.assertIn("p1#2 row unlisted", self.ok("done"))
+        self.assertIn("- Options: unbounded: memory grows; 100 keys: too many misses\n- Lean: 1000 keys", self.ok("render", "1"))
+
+    def test_check_finds_a_lean_with_no_options_and_one_left_on_a_settled_row(self) -> None:
+        self.ok("log", "note", "1", "p1", "start")
+        log = self.folder / "phases" / "p1.yaml"
+        log.write_text(log.read_text() + '- n: 2\n  decision: 2\n  grade: ASSUMED\n  class: discovery\n  at: "2026-01-01T00:00:00Z"\n'
+                       "  attempt: 1\n  claim: c\n  evidence: README.md\n  action: departed\n  lean: x\n")
+        rows = self.folder / "decisions.yaml"
+        rows.write_text(rows.read_text().replace("  text: The TTL is 30 minutes.\n", "  text: The TTL is 30 minutes.\n  options:\n    - a\n"))
+        out = telltale(self.root, "check").stdout
+        self.assertIn("p1.yaml#2: a lean is one line, and leans among options", out)
+        self.assertIn("row 2 is ASSUMED and still carries options or a lean", out)
+
+    def test_a_lean_changed_by_hand_is_caught_against_the_base(self) -> None:
+        self.ok("row", "add", "1", "--grade", "OPEN", "--text", "Cache key.", "--option", "a", "--option", "b", "--lean", "a")
+        commit_all(self.root, "base")
+        rows = self.folder / "decisions.yaml"
+        rows.write_text(rows.read_text().replace("  lean: a\n", "  lean: b\n"))
+        self.assertIn("row 3's lean changed with no history entry", telltale(self.root, "check", "--base", "HEAD").stdout)
 
 
 if __name__ == "__main__":

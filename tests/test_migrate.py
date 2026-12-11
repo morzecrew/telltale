@@ -76,7 +76,7 @@ class Migrate(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("1 rows linked to the proposal they answer", done.stdout)
         self.assertIn("0 problem(s)", done.stdout)
-        folder = self.root / ".telltale" / "rfcs" / "0001-sessions"
+        folder = self.root / ".telltale" / "specs" / "0001-sessions"
         rows = yamlish.load((folder / "decisions.yaml").read_text())["decisions"]
         self.assertEqual([(r["id"], r["grade"]) for r in rows], [(1, "LOCKED"), (2, "ASSUMED")])
         self.assertEqual(rows[1]["from"], "p1#2")
@@ -90,13 +90,13 @@ class Migrate(unittest.TestCase):
         self.assertEqual(log["migrated_from"], "logs/rfc-0001-p1.md")
         self.assertFalse((self.root / "rfcs").exists() or (self.root / "logs").exists())
         self.assertTrue((self.root / ".telltale" / "logs" / "T-0007.md").exists())
-        self.assertIn("[0001](0001-sessions/design.md)", (self.root / ".telltale" / "rfcs" / "INDEX.md").read_text())
+        self.assertIn("[0001](0001-sessions/design.md)", (self.root / ".telltale" / "specs" / "INDEX.md").read_text())
         self.assertEqual((self.root / "README.md").read_text(),
-                         "Design: [RFC 1](.telltale/rfcs/0001-sessions/design.md), all in [rfcs/](.telltale/rfcs/).\n")
-        self.assertEqual((self.root / "src" / "store.py").read_text(), "# see .telltale/rfcs/0001-sessions/design.md\n")
+                         "Design: [RFC 1](.telltale/specs/0001-sessions/design.md), all in [rfcs/](.telltale/specs/).\n")
+        self.assertEqual((self.root / "src" / "store.py").read_text(), "# see .telltale/specs/0001-sessions/design.md\n")
         self.assertIn("0 of 1", telltale(self.root, "pending", "1").stdout)
 
-    def test_the_rendered_rfc_holds_the_original_table_rows(self) -> None:
+    def test_the_rendered_spec_holds_the_original_table_rows(self) -> None:
         telltale(self.root, "migrate")
         rendered = telltale(self.root, "render", "1").stdout
         self.assertIn("| 1 | `LOCKED` | Sessions live in Redis. |", rendered)

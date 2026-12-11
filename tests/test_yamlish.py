@@ -31,7 +31,7 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual(yamlish.load(yamlish.dump(doc)), doc, repr(s))
 
     def test_integers_lists_and_empties(self) -> None:
-        doc = {"rfc": 7, "decisions": [], "m": {}, "rows": [{"id": 1, "paths": ["a/**", "b.go"]}]}
+        doc = {"spec": 7, "decisions": [], "m": {}, "rows": [{"id": 1, "paths": ["a/**", "b.go"]}]}
         self.assertEqual(yamlish.load(yamlish.dump(doc)), doc)
 
     def test_pyyaml_reads_the_same_values(self) -> None:
