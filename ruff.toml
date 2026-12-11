@@ -1,0 +1,2 @@
+# The plugin runs on the python3 a Mac ships.
+target-version = "py39"

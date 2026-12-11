@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- telltale is a plugin only: install it with `/plugin marketplace add morzecrew/telltale` and `/plugin install telltale@telltale`. It needs `python3` and `git`, and no binary.
+- telltale is a plugin only: install it with `/plugin marketplace add morzecrew/telltale` and `/plugin install telltale@telltale`. It needs `python3` 3.9 or newer and `git`, and no binary.
 
 ### Removed
 

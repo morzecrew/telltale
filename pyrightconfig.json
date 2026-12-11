@@ -1,3 +1,4 @@
 {
-  "extraPaths": ["plugin/lib", "tests"]
+  "extraPaths": ["plugin/lib", "tests"],
+  "pythonVersion": "3.9"
 }
