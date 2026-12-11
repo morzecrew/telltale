@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The first time a session or a subagent edits a file a row governs, the row and what its grade asks are put in front of it, whether the file was written with an edit tool or from the shell.
 
+- A choice carries its options and a lean: `--option` and `--lean` on an `OPEN` row are the author's advice, shown to the builder at edit, and on a log entry what the builder passed over. `telltale done` lists every choice made on the owner's behalf, to flip; grading a row settles its options.
+
 - Subagents started during an active phase are given its rows and how to log. A subagent's stop is blocked once while a file it edited is governed by a `LOCKED` row no entry cites; `--by` names the writer of an entry.
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.

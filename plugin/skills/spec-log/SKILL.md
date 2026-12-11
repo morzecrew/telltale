@@ -36,7 +36,7 @@ a row. Your entry **is** the amendment proposal.
 |---|---|---|---|
 | `LOCKED` | **Halt.** Log it, stop, escalate. | `halted` | Proceed — not even when the alternative is obviously better. |
 | `ASSUMED` | **Depart.** Log it, build the better option, carry on. | `departed` | Halt. You were licensed to decide this. |
-| `OPEN` | **Decide.** Log the choice and why, carry on. | `decided` | Halt, or hand back half an implementation. |
+| `OPEN` | **Decide.** Take the row's lean if it has one; log the choice and what you passed over, carry on. | `decided` | Halt, ask, or hand back half an implementation. |
 | unlisted | **Decide, and owe a row.** Log it with the row it proposes. | `decided` | Treat it as `OPEN`. |
 
 Two symmetric failures. **Flipping a lock** leaves the design fiction and nobody
@@ -77,13 +77,16 @@ describes what was built rather than what was decided.
 telltale log add 14 p2 --decision 3 --class spec-gap \
   --claim "sessions cannot live in Redis; this deployment has no Redis service" \
   --evidence infra/compose.yaml:1-40 \
-  --proposal "LOCKED: sessions live in Postgres until a Redis service is provisioned"
+  --proposal "LOCKED: sessions live in Postgres until a Redis service is provisioned" \
+  --option "provision Redis: a new service to run" \
+  --option "Postgres sessions: one less service, slower reads" --lean "Postgres sessions"
 ```
 
 - `--decision` is the row's id, or `unlisted` (then `--proposal` is required).
 - `--claim` is one sentence: what reality says that the row does not. Not what you did about it.
 - `--evidence` must be locatable by someone else: `path`, `path:line`, `path:start-end`, or a backticked command followed by its output. The command checks a path exists and the lines are inside it.
 - `--proposal` is the row this proposes, written as the row would read. **State the value, not where to find it**: the literal default, the exact message, the bound.
+- `--option` (repeat it) is an alternative you passed over and what it would cost; `--lean` is the one you took or would take. They are what lets the owner flip the choice later without the conversation: `telltale done` lists every decided and departed entry with them. On a halt they are the owner's menu; give them every time.
 - `--attempt N` when this is not the first attempt at the phase.
 
 Rationale is a mechanism, not a preference. "Cleaner" and "more idiomatic" are
@@ -92,13 +95,25 @@ not reasons; they are the sound of drift being written down as discovery.
 Departures that change a **contract** (error kinds, retry semantics, ordering,
 public surface) are logged even when they look like implementation detail.
 
+## Decide, don't ask
+
+Short of a halt, a choice an `OPEN` row, an `ASSUMED` row or no row leaves you
+is yours: pick, log it with its options and your lean, and carry on. The owner
+reviews every such choice at once in the list `telltale done` prints, and flips
+the few that matter. Stopping to ask about each one costs the round-trip the
+grades exist to save. With the owner in the conversation, ask only before a
+choice no row covers that is hard to undo (a persisted format, a public name, a
+migration), and ask with the options and your lean.
+
 ## Halting on a `LOCKED` row is a success
 
 When the command answers `STOP`, stop. Stopping with working code and an
 unfinished phase is the correct outcome. Say it plainly:
 
 > Halted on 3 (`LOCKED`): sessions in Redis. This environment has no Redis
-> service. Entry p2#4. Needs a human decision.
+> service. Entry p2#4. Options: provision Redis (a new service to run);
+> Postgres sessions (one less service, slower reads). I lean to Postgres.
+> Needs a human decision.
 
 Not "I went ahead with Postgres sessions since Redis wasn't available, let me
 know if you want it changed." That is a flip wearing a disclaimer. Changing a

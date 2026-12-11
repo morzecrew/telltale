@@ -33,15 +33,18 @@ is on the Bash tool's PATH while the plugin is enabled.
 1. **Write the spec** with the `spec-writer` skill: `telltale new "Title"`, the
    prose, then rows with `telltale row add 14 --grade ASSUMED --text "..."`. A
    value the design depends on is written out, never pointed at; a row that
-   governs files names them with `--path`.
+   governs files names them with `--path`. An `OPEN` row may carry the
+   alternatives (`--option`) and the author's `--lean`.
 2. **Build a phase** with the `spec-log` skill, or hand it over whole with
    `/telltale:run 14 p2`. `telltale start 14 p2` makes the phase active: code
    edits wait for `telltale log plan`, the spec is read-only until `telltale
    done`, and every departure, open choice settled and gap filled is logged with
    `telltale log add ...`. The command copies the row's grade, stamps the
    instant, derives the action the grade allows (a `LOCKED` row halts), and
-   refuses evidence nobody can locate. `telltale done` checks the phase before
-   it ends it.
+   refuses evidence nobody can locate. Short of a halt the builder does not stop
+   to ask: an entry names what it passed over (`--option`) and its pick
+   (`--lean`). `telltale done` checks the phase before it ends it, then lists
+   every choice made on the owner's behalf, for the owner to flip any of them.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
    the author accepts one with `telltale row add 14 ... --from p2#3` or declines
    it with a reason. Rows are never removed or renumbered.

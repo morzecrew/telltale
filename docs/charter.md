@@ -25,7 +25,8 @@ telltale does:
    contradicts a row, the row put in front of each edit it governs, and the
    per-phase log where they say so, written by the same command.
 3. Reconciliation: listing what the logs proposed that the spec has not
-   answered, and the rules for answering it.
+   answered, and the choices a phase made on the owner's behalf with the
+   options it passed over, and the rules for answering both.
 4. Checks on all three, run by hooks as the session writes and by CI, and a
    Markdown rendering of all three for people.
 
@@ -33,7 +34,9 @@ telltale does not:
 
 1. Orchestrate. No task queues, schedules, workers or sandboxes: the harness
    does the work, and telltale informs and constrains it.
-2. Run model loops. No generated sabotage, no critic and no review rounds.
+2. Run model loops. No generated sabotage, no critic and no review rounds,
+   and no approval queue: a builder short of a halt decides and logs, and the
+   owner reviews the choices afterwards.
 3. Judge behaviour. Whether the code is right is for its tests; telltale's
    earlier log-trace checks were measured and removed (see below).
 4. Index or navigate code. Code-intelligence tools do that.

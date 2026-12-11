@@ -30,7 +30,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +41,14 @@ BIN = Path(__file__).resolve().parent.parent / "bin" / "telltale"
 OWNER = re.compile(r"\btelltale\b[^\n;&|]*\s--owner\b")
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"}
 RULES = ("When reality contradicts a row: LOCKED, log a halt and stop; ASSUMED, log the departure and carry on; OPEN, "
-         "log the decision. A choice no row covers is --decision unlisted with --proposal (the row, value stated). "
-         "Log before acting.")
+         "take its lean if it has one and log the decision. A choice no row covers is --decision unlisted with --proposal "
+         "(the row, value stated). Name what you passed over with --option (repeat it) and your pick with --lean, so the "
+         "owner can flip the choice later; on a halt they are the owner's menu. Short of a halt, pick, log and carry on "
+         "rather than stop to ask. Log before acting.")
+
+
+def lean_of(r: dict[str, Any]) -> str:
+    return f" Lean: {str(r['lean']).strip()[:200]}." if r.get("lean") and r.get("grade") == "OPEN" else ""
 
 
 def agent_of(event: dict[str, Any]) -> str:
@@ -144,7 +149,7 @@ def row_context(root: Path, event: dict[str, Any], rels: list[str], act: core.Ac
     for k in fresh:
         spec, r, rel = keys[k]
         text = str(r.get("text", "")).strip()
-        lines.append(f"- Spec {spec.number:04d} row {r.get('id')} ({r.get('grade') or 'LOCKED'}), over {rel}: {text[:600]}")
+        lines.append(f"- Spec {spec.number:04d} row {r.get('id')} ({r.get('grade') or 'LOCKED'}), over {rel}: {text[:600]}{lean_of(r)}")
     lines.append(f"{RULES} (telltale log add {keys[fresh[0]][0].number} {phase} --decision ROW ...)")
     return "\n".join(lines)
 
@@ -161,7 +166,7 @@ def pre_bash(event: dict[str, Any], root: Path) -> int:
     if core.specs_dir(root).is_dir():  # post-bash reads which files this command wrote: shell redirections pass no Edit hook
         mark = bash_mark(root, event)
         mark.parent.mkdir(parents=True, exist_ok=True)
-        mark.write_text(str(time.time_ns()))
+        mark.write_text("")
     return 0
 
 
@@ -169,7 +174,9 @@ def post_bash(event: dict[str, Any], root: Path) -> int:
     mark = bash_mark(root, event)
     if not mark.exists():
         return 0
-    start = int(mark.read_text() or 0)
+    # The mark's own mtime, not time.time_ns(): a file's mtime comes from the kernel's coarse clock, a tick behind the
+    # fine one, so a write in the same tick as the mark would look older than a time.time_ns() start and be missed.
+    start = mark.stat().st_mtime_ns
     mark.unlink(missing_ok=True)
     changed = []
     for line in (core.git(root, "status", "--porcelain", "--untracked-files=all") or "").splitlines():
@@ -227,7 +234,7 @@ def subagent_start(event: dict[str, Any], root: Path) -> int:
         return context("SubagentStart", "This repository keeps specs in .telltale/specs/; `telltale show NNNN` reads one. "
                                         "Never edit .telltale/ YAML by hand.")
     spec = core.get_spec(root, str(act.spec))
-    rows = [f"  {r.get('id')} {r.get('grade') or 'LOCKED'}: {str(r.get('text', '')).strip()[:300]}"
+    rows = [f"  {r.get('id')} {r.get('grade') or 'LOCKED'}: {str(r.get('text', '')).strip()[:300]}{lean_of(r)}"
             + (f" [governs {', '.join(r['paths'])}]" if r.get("paths") else "") for r in spec.rows()["decisions"][:40]]
     who = agent_of(event)
     head = (f"telltale: you are working inside phase {act.phase} of spec {spec.number:04d} ({spec.title()}); its design is "

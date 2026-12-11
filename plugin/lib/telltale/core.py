@@ -313,12 +313,34 @@ def owner_needed(spec: Spec, row: dict[str, Any] | None, new_grade: str | None) 
     return row.get("grade") == "LOCKED" or new_grade == "LOCKED"
 
 
-def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | None, owner: bool) -> str:
+def leaning(lean: str | None, options: list[str] | None) -> dict[str, Any]:
+    """The options a choice had and the one its writer leans to: what lets the owner flip it later without the conversation."""
+    opts = [o.strip() for o in options or []]
+    if any(not o for o in opts):
+        raise TelltaleError("an --option is one line: the alternative, and what it would cost")
+    out: dict[str, Any] = {"options": opts} if opts else {}
+    if lean is not None:
+        if not lean.strip():
+            raise TelltaleError("--lean names the option you would take")
+        if not opts:
+            raise TelltaleError("a lean is a choice among options: name each with --option")
+        out["lean"] = lean.strip()
+    return out
+
+
+SETTLED = "options and a lean belong to an OPEN row: a settled row states its value in its text"
+
+
+def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | None, owner: bool,
+            lean: str | None = None, options: list[str] | None = None) -> str:
     grade = grade.upper()
     if grade not in GRADES:
         raise TelltaleError(f"grade is one of {', '.join(GRADES)}")
     if not text.strip():
         raise TelltaleError("a row needs its text: the decision, self-contained, with the reason that carries it")
+    choice = leaning(lean, options)
+    if choice and grade != "OPEN":
+        raise TelltaleError(SETTLED)
     if owner_needed(spec, None, grade) and not owner:
         raise TelltaleError(f"spec {spec.number:04d} is past Draft: a new LOCKED row is the owner's act. Propose it in the phase log, or ask the owner")
     data = spec.rows()
@@ -332,6 +354,7 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
     row: dict[str, Any] = {"id": rid, "grade": grade, "text": text.strip()}
     if paths:
         row["paths"] = paths
+    row.update(choice)
     if source:
         row["from"] = source
     data["decisions"].append(row)
@@ -339,7 +362,9 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
     return str(rid)
 
 
-def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = None, text: str | None = None, paths: list[str] | None = None) -> None:
+def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = None, text: str | None = None,
+               paths: list[str] | None = None, lean: str | None = None, options: list[str] | None = None) -> None:
+    """Change a row with history saying why. Grading an OPEN row settles it: its options and lean go to the history."""
     data = spec.rows()
     row = next((r for r in data["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
     if row is None:
@@ -350,15 +375,32 @@ def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = 
         grade = grade.upper()
         if grade not in GRADES:
             raise TelltaleError(f"grade is one of {', '.join(GRADES)}")
+    target = grade or str(row.get("grade", ""))
+    choice = None
+    if lean is not None or options is not None:
+        if target != "OPEN":
+            raise TelltaleError(SETTLED)
+        choice = leaning(lean if lean is not None else row.get("lean"), options if options is not None else row.get("options"))
     if owner_needed(spec, row, grade) and not owner:
         raise TelltaleError(f"row {rid} is or becomes LOCKED: changing it is the owner's act. Log a halted entry and ask the owner")
     stamp = now()
     history = row.setdefault("history", [])
+
+    def put(name: str, value: Any) -> None:
+        if value == row.get(name):
+            return
+        history.append({"at": stamp, "field": name, "was": row.get(name, [] if name in ("paths", "options") else ""), "why": why.strip()})
+        if value is None:
+            row.pop(name)
+        else:
+            row[name] = value
+
     for name, value in (("grade", grade), ("text", text), ("paths", paths)):
-        if value is None or value == row.get(name):
-            continue
-        history.append({"at": stamp, "field": name, "was": row.get(name, "" if name != "paths" else []), "why": why.strip()})
-        row[name] = value
+        if value is not None:
+            put(name, value)
+    if target != "OPEN" or choice is not None:
+        put("options", (choice or {}).get("options"))
+        put("lean", (choice or {}).get("lean"))
     if not history:
         del row["history"]
     spec.save_rows(data)
@@ -449,8 +491,12 @@ def writer(by: str | None) -> dict[str, str]:
 
 
 def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, cls: str | None, kind: str | None,
-              proposal_text: str | None, attempt: int, action: str | None, by: str | None = None) -> tuple[int, dict[str, Any]]:
+              proposal_text: str | None, attempt: int, action: str | None, by: str | None = None,
+              options: list[str] | None = None, lean: str | None = None) -> tuple[int, dict[str, Any]]:
     unlisted = decision.strip().lower() in ("unlisted", "none", "-")
+    choice = leaning(lean, options)
+    if choice and kind == "resolved":
+        raise TelltaleError("a close-out chose nothing: it takes no --option or --lean")
     row = None if unlisted else spec.row(decision)
     if not unlisted and row is None:
         raise TelltaleError(f"spec {spec.number:04d} has no row {decision}. If no row covers this, it is --decision unlisted with a --proposal")
@@ -489,9 +535,16 @@ def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, 
     entry.update({"at": now(), "attempt": attempt, "claim": claim.strip(), "evidence": evidence.strip(), "action": action})
     if proposal_text and proposal_text.strip():
         entry["proposal"] = proposal_text.strip()
+    entry.update(choice)
     entry.update(who)
     n = spec.append_entry(phase, entry)
     return n, entry
+
+
+def choices(spec: Spec, phase: int) -> list[tuple[str, dict[str, Any]]]:
+    """The entries where the writer chose on the owner's behalf: what it decided or departed to, and halts offering options."""
+    return [(f"p{phase}#{e.get('n')}", e) for e in spec.log(phase)["entries"]
+            if "decision" in e and e.get("kind") != "resolved" and (e.get("action") in ("decided", "departed") or e.get("options"))]
 
 
 def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
@@ -541,12 +594,26 @@ def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
             rep.add(where, f"row {rid}: paths is a list of globs")
         if r.get("from") and not FROM.match(str(r["from"])):
             rep.add(where, f"row {rid}: from {r['from']!r} is not pN#K")
+        problem = choice_problem(r)
+        if problem:
+            rep.add(where, f"row {rid}: {problem}")
+        elif ("options" in r or "lean" in r) and g != "OPEN":
+            rep.add(where, f"row {rid} is {g} and still carries options or a lean; {SETTLED}")
     for src in [r["from"] for r in data["decisions"] if r.get("from")] + [d.get("from") for d in data.get("declined", [])]:
         try:
             proposal(spec, str(src))
         except TelltaleError as e:
             rep.add(where, f"{src}: {e}")
     return data
+
+
+def choice_problem(item: dict[str, Any]) -> str | None:
+    opts = item.get("options")
+    if opts is not None and not (isinstance(opts, list) and opts and all(isinstance(o, str) and o.strip() for o in opts)):
+        return "options is a list of one-line alternatives"
+    if "lean" in item and not (isinstance(item["lean"], str) and item["lean"].strip() and opts):
+        return "a lean is one line, and leans among options"
+    return None
 
 
 def check_log(spec: Spec, phase: int, rows: dict[str, Any] | None, rep: Report) -> None:
@@ -576,6 +643,9 @@ def check_log(spec: Spec, phase: int, rows: dict[str, Any] | None, rep: Report) 
         if not INSTANT.match(str(e["at"])):
             rep.add(at, f"at {e['at']!r} is not UTC RFC 3339 (2026-08-20T11:04:12Z)")
         kind, cls, grade, action = e.get("kind"), e.get("class"), str(e["grade"]), str(e["action"])
+        problem = choice_problem(e)
+        if problem:
+            rep.add(at, problem)
         if kind and kind not in KINDS:
             rep.add(at, f"kind {kind!r} is not one of {', '.join(KINDS)}")
         if kind == "resolved":
@@ -658,7 +728,7 @@ def check_against_base(root: Path, specs: list[Spec], base: str, rep: Report) ->
             h0, h1 = r.get("history", []), cur.get("history", [])
             if h1[: len(h0)] != h0:
                 rep.add(rel, f"row {rid}'s history was rewritten")
-            for name in ("grade", "text", "paths"):
+            for name in ("grade", "text", "paths", "options", "lean"):
                 if r.get(name) != cur.get(name) and not any(h.get("field") == name for h in h1[len(h0):]):
                     rep.add(rel, f"row {rid}'s {name} changed with no history entry; use telltale row grade/amend")
         d0, d1 = before.get("declined", []), after.get("declined", [])
@@ -742,13 +812,17 @@ def rows_md(spec: Spec) -> str:
     rows = data["decisions"]
     if not rows:
         return "_No decision rows yet._"
-    extra = [k for r in rows for k in r if k not in ("id", "grade", "text", "paths", "from", "history")]
+    extra = [k for r in rows for k in r if k not in ("id", "grade", "text", "paths", "options", "lean", "from", "history")]
     extra = list(dict.fromkeys(extra))
     out = ["| # | Grade | Decision |" + "".join(f" {k} |" for k in extra), "| --- | --- | --- |" + " --- |" * len(extra)]
     for r in rows:
         text = str(r.get("text", ""))
         if r.get("paths"):
             text += " Governs: " + ", ".join(f"`{p}`" for p in r["paths"]) + "."
+        if r.get("options"):
+            text += " Options: " + "; ".join(map(str, r["options"])) + "."
+        if r.get("lean"):
+            text += f" The author leans to: {r['lean']}."
         if r.get("from"):
             text += f" Proposed by execution, phase log {r['from']}."
         for h in r.get("history", []):
@@ -772,6 +846,10 @@ def entry_md(e: dict[str, Any]) -> str:
              f"- Claim: {e.get('claim')}", f"- Evidence: {e.get('evidence')}"]
     if e.get("proposal"):
         lines.append(f"- Proposal: {e['proposal']}")
+    if e.get("options"):
+        lines.append("- Options: " + "; ".join(map(str, e["options"])))
+    if e.get("lean"):
+        lines.append(f"- Lean: {e['lean']}")
     return "\n".join(lines)
 
 

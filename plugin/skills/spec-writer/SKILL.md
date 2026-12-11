@@ -25,6 +25,7 @@ A spec is a folder, `.telltale/specs/NNNN-slug/`:
 ```bash
 telltale new "Title"                                  # next number, folder, design.md from the template
 telltale row add 14 --grade ASSUMED --text "..." [--path "src/session/**"]
+telltale row add 14 --grade OPEN --text "..." --option "A: cost" --option "B: cost" --lean "A"
 telltale row grade 14 3 OPEN --why "..."              # history keeps what it was
 telltale row amend 14 3 --text "..." --why "..."
 telltale show 14 | telltale list | telltale render 14 # read; render is Markdown for people
@@ -53,6 +54,13 @@ exists to send. Once a spec is past Draft, adding, regrading or amending a
 **`OPEN` is not the same as leaving a row out.** An absent row records nothing:
 the question still gets answered, by whoever reaches it first, invisibly.
 
+**An `OPEN` row may carry the options and your lean.** When you can see the
+alternatives, give each with `--option` (the alternative and what it costs) and
+the one you would take with `--lean`. The builder takes the lean unless the code
+says otherwise, and is shown it as it edits a governed file. Grading the row
+settles it: its options and lean move to the history. Options and a lean on any
+other grade are refused, because a settled row states its value in its text.
+
 ## What makes a row work
 
 - **State the value, not where to find it.** A row that says "the default the option declares" leaves the executor to guess; one that says the default is `rwc`, or names `path::Symbol` that declares it, does not. The same for messages (verbatim, with named placeholders), bounds, and orderings.
@@ -75,6 +83,7 @@ telltale row decline 14 --from p2#5 --why "..."
 ```
 
 - **An accepted row carries `--from`.** It is what makes the row credible: it was forced by contact with the code. `pending` matches on it exactly.
+- **Review what the builder chose for you.** `telltale done` lists every entry where the builder decided or departed on the owner's behalf, with what it passed over and its lean. To flip one, settle its row the other way (`row grade`, `row amend`, or a row answering its proposal).
 - **Rows are never removed or renumbered.** A reversed decision gets a new row naming the one it supersedes; the old row's text stays.
 - **Never amend the prose to match what was built.** A spec visibly out of date tells the reader to check; a quietly retrofitted one does not. What changed lives in the rows and the logs.
 - **Fold accepted rows in before the next phase starts.** A session given the updated spec answered 93% of phase questions correctly against 86% with the spec as first written, and the raw logs added nothing on top: the rows are how context carries forward.

@@ -15,16 +15,20 @@ Running a phase (spec-log):
   telltale log plan [NNNN pN] TEXT       the plan: files, the row behind each choice, what the spec leaves open
   telltale log add [NNNN pN] --decision ROW|unlisted --claim C --evidence E
                     (--class discovery|spec-gap|drift|irreducible | --kind resolved|blocked)
-                    [--proposal ROW_TEXT] [--attempt N] [--by WRITER]
+                    [--proposal ROW_TEXT] [--option ALT]... [--lean ALT] [--attempt N] [--by WRITER]
   telltale log note [NNNN pN] TEXT [--by WRITER]
 
 Writing the design (spec-writer):
   telltale new TITLE
-  telltale row add NNNN --grade G --text T [--path GLOB]... [--from pN#K]
+  telltale row add NNNN --grade G --text T [--path GLOB]... [--from pN#K] [--option ALT]... [--lean ALT]
   telltale row grade NNNN ROW G --why W
-  telltale row amend NNNN ROW [--text T] [--path GLOB]... --why W
+  telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] --why W
   telltale row decline NNNN --from pN#K --why W
   telltale migrate [--dry-run]           Markdown RFCs (rfcs/*.md, logs/*.md) into .telltale/specs/
+
+An --option is an alternative and what it costs; --lean is the one its writer would take. On an
+OPEN row they are the author's advice to the builder; on an entry, what the builder passed over,
+so the owner can flip the choice later without the conversation. Grading a row settles them.
 
 Exit 0 on success, 1 on a refusal or usage error, 2 when check or pending --check finds something.
 """
@@ -68,7 +72,7 @@ def cmd_show(root: Path, a: argparse.Namespace) -> int:
             raise TelltaleError(f"spec {spec.number:04d} has no row {a.what}")
         print(yamlish.dump({"spec": spec.number, "decisions": [row]}), end="")
         return 0
-    print(f"spec {spec.number:04d} — {spec.title()}")
+    print(f"Spec {spec.number:04d} — {spec.title()}")
     print(f"status: {spec.status() or '(none)'}")
     print(f"design: {spec.rel(spec.design)}")
     rows = spec.rows()["decisions"]
@@ -89,7 +93,7 @@ def cmd_pending(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
     waiting = core.pending(spec)
     total = sum(1 for p in spec.phases() for e in spec.log(p)["entries"] if e.get("proposal"))
-    print(f"spec-{spec.number:04d}: {len(waiting)} of {total} proposal(s) not answered")
+    print(f"Spec {spec.number:04d}: {len(waiting)} of {total} proposal(s) not answered")
     for handle, e in waiting:
         print(f"  {handle}  decision {e.get('decision')} ({e.get('action')}, {e.get('at', 'no instant')}): {first_line(e['proposal'], 140)}")
     if waiting:
@@ -139,6 +143,8 @@ def cmd_start(root: Path, a: argparse.Namespace) -> int:
     for r in spec.rows()["decisions"]:
         where = f"  [{', '.join(r['paths'])}]" if r.get("paths") else ""
         print(f"  {r.get('id')!s:>4} {r.get('grade') or r.get('state', '')!s:<8} {first_line(r.get('text', ''))}{where}")
+        if r.get("lean"):
+            print(f"       lean: {first_line(r['lean'])} (over {len(r.get('options') or [])} option(s))")
     earlier = [h for h, _ in core.pending(spec) if int(h[1:].split("#")[0]) < phase]
     if earlier:
         print(f"note: {len(earlier)} proposal(s) from earlier phases are unanswered ({', '.join(earlier[:5])}): "
@@ -164,7 +170,19 @@ def cmd_status(root: Path, a: argparse.Namespace) -> int:
           f"halted {kinds.count('halted')}, departed {kinds.count('departed')}, decided {kinds.count('decided')}")
     for path, agents in core.shared_files(root, act.since).items():
         print(f"edited by more than one agent: {path} ({', '.join(agents)})")
+    print_choices(spec, act.phase)
     return 0
+
+
+def print_choices(spec: core.Spec, phase: int) -> None:
+    found = core.choices(spec, phase)
+    if not found:
+        return
+    print("chosen on the owner's behalf; to flip one, settle its row the other way:")
+    for handle, e in found:
+        lean = f"; lean {first_line(e['lean'], 60)}" if e.get("lean") else ""
+        alts = f" [over: {' | '.join(first_line(o, 60) for o in e['options'])}{lean}]" if e.get("options") else ""
+        print(f"  {handle} row {e.get('decision')} ({e.get('grade')}, {e.get('action')}): {first_line(e.get('claim', ''), 100)}{alts}")
 
 
 def cmd_done(root: Path, a: argparse.Namespace) -> int:
@@ -188,6 +206,7 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
         print(f"halted: {', '.join(halted)} — each needs the owner's decision")
     if waiting:
         print(f"proposals for the author: {', '.join(waiting)} — telltale pending {spec.number}, before the next phase starts")
+    print_choices(spec, act.phase)
     shared = core.shared_files(root, act.since)
     if shared:
         print(f"{len(shared)} file(s) were edited by more than one agent; if they worked in parallel, the phase was too big to be one writer's")
@@ -196,11 +215,13 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
     spec, phase = core.resolve(root, a.spec, a.phase)
-    n, e = core.add_entry(spec, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action, a.by)
+    n, e = core.add_entry(spec, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action, a.by,
+                            a.option, a.lean)
     print(f"logged p{phase}#{n} in {spec.rel(spec.log_file(phase))}: decision {e['decision']} ({e['grade']}), {e['action']}")
     if e["action"] == "halted":
+        offer = f" Options: {'; '.join(e['options'])}." if e.get("options") else " Give the owner the options with --option and your --lean next time."
         print(f"STOP. Row {e['decision']} is {e['grade']}: do not build around it. Tell the owner: "
-              f"halted on {e['decision']} ({e['grade']}): {e['claim']} — entry p{phase}#{n}, needs a human decision.")
+              f"halted on {e['decision']} ({e['grade']}): {e['claim']} — entry p{phase}#{n}, needs a human decision.{offer}")
     elif e["decision"] == "unlisted":
         print("The proposal waits for the author: telltale pending lists it until a row or a decline answers it.")
     return 0
@@ -221,7 +242,7 @@ def cmd_log_note(root: Path, a: argparse.Namespace) -> int:
 def cmd_row_add(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
     core.guard_rows(root, spec)
-    rid = core.add_row(spec, a.grade, a.text, a.path or [], a.source, a.owner)
+    rid = core.add_row(spec, a.grade, a.text, a.path or [], a.source, a.owner, a.lean, a.option)
     print(f"row {rid} added to {spec.rel(spec.rows_file)}{f', answering {a.source}' if a.source else ''}")
     return 0
 
@@ -237,9 +258,9 @@ def cmd_row_grade(root: Path, a: argparse.Namespace) -> int:
 def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
     core.guard_rows(root, spec)
-    if a.text is None and a.path is None:
-        raise TelltaleError("amend what? --text, --path, or both")
-    core.change_row(spec, a.row, a.why, a.owner, text=a.text, paths=a.path)
+    if a.text is None and a.path is None and a.option is None and a.lean is None:
+        raise TelltaleError("amend what? --text, --path, --option, --lean")
+    core.change_row(spec, a.row, a.why, a.owner, text=a.text, paths=a.path, lean=a.lean, options=a.option)
     print(f"row {a.row} amended; the history keeps what it was")
     return 0
 
@@ -256,6 +277,11 @@ def cmd_migrate(root: Path, a: argparse.Namespace) -> int:
     from . import migrate
 
     return migrate.run(root, dry_run=a.dry_run)
+
+
+def choice_args(s: argparse.ArgumentParser) -> None:
+    s.add_argument("--option", action="append", help="an alternative and what it costs; repeat for each")
+    s.add_argument("--lean", help="the option its writer would take")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -305,6 +331,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--attempt", type=int, default=1)
     s.add_argument("--action", choices=("halted", "departed", "decided"), help="normally derived from the grade")
     s.add_argument("--by", help="the writer, when several agents log one phase")
+    choice_args(s)
     s.set_defaults(fn=cmd_log_add)
     for verb in ("note", "plan"):
         s = log.add_parser(verb)
@@ -320,6 +347,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--path", action="append")
     s.add_argument("--from", dest="source")
     s.add_argument("--owner", action="store_true", help=argparse.SUPPRESS)
+    choice_args(s)
     s.set_defaults(fn=cmd_row_add)
     s = row.add_parser("grade")
     s.add_argument("spec")
@@ -335,6 +363,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--path", action="append")
     s.add_argument("--why", required=True)
     s.add_argument("--owner", action="store_true", help=argparse.SUPPRESS)
+    choice_args(s)
     s.set_defaults(fn=cmd_row_amend)
     s = row.add_parser("decline")
     s.add_argument("spec")

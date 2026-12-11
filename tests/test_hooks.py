@@ -45,6 +45,14 @@ class Hooks(unittest.TestCase):
         self.assertIn("row 1", self.added(self.edit("src/store.py", agent_id="agent-2")))
         self.assertEqual(self.added(self.edit("README.md")), "")
 
+    def test_an_open_rows_lean_comes_with_it(self) -> None:
+        self.assertEqual(telltale(self.root, "row", "add", "1", "--grade", "OPEN", "--text", "Cache key.", "--path", "src/**",
+                                  "--option", "tenant", "--option", "tenant and user", "--lean", "tenant and user").returncode, 0)
+        shown = self.added(self.edit("src/store.py"))
+        self.assertIn("row 2 (OPEN), over src/store.py: Cache key. Lean: tenant and user.", shown)
+        self.assertIn("row 1 (LOCKED), over src/store.py: Redis.\n", shown)
+        self.assertIn("--option", shown)
+
     def test_an_active_phase_wants_a_plan_and_leaves_its_spec_alone(self) -> None:
         telltale(self.root, "start", "1", "p1")
         done = self.edit("src/store.py")

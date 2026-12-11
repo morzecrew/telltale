@@ -20,11 +20,14 @@ skill's: load it first.
    and stop.
 3. Build. Log each divergence before acting on it (`telltale log add ...`). When
    an edit shows you the row that governs a file, that row is the contract for
-   the edit. A command that answers `STOP` ends the build: go to step 5.
+   the edit. Short of a `STOP`, never ask: decide, log with `--option` and
+   `--lean`, carry on. A command that answers `STOP` ends the build: go to step 5.
 4. Subagents only for work split by file, each told which files are its own.
    They are given the rows and log for themselves.
 5. Run the tests the phase touches, then `telltale done`. It refuses while the
    spec fails its check, and says what to fix. Close-outs owed for `LOCKED` rows
    are among the things it reports.
-6. Report in this order: halts (each needs the owner), proposals for the author
-   (`telltale pending NNNN`), drift, then what was built and how it was tested.
+6. Report in this order: halts (each needs the owner, with its options and your
+   lean), proposals for the author (`telltale pending NNNN`), the choices
+   `telltale done` listed as made on the owner's behalf, drift, then what was
+   built and how it was tested.
