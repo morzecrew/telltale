@@ -275,7 +275,7 @@ def stop(event: dict[str, Any], root: Path) -> int:
         core.check_silence(root, core.all_specs(root), base, rep)
     if rep.problems:
         reason = "telltale: the specs this branch touched fail their check. Fix them before you stop:\n"
-        print(json.dumps({"decision": "block", "reason": reason + "\n".join(rep.problems)}))
+        print(json.dumps({"decision": "block", "reason": reason + "\n".join(rep.lines())}))
     return 0
 
 

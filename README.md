@@ -29,6 +29,10 @@ is on the Bash tool's PATH while the plugin is enabled.
   phases/p2.yaml     what phase 2 found, entry by entry; telltale log
 ```
 
+Each YAML file opens with a comment that names the command that writes it and
+what each grade asks, so an agent without the plugin reads the files right and
+leaves them alone.
+
 ## The loop
 
 1. **Write the spec** with the `spec-writer` skill: `telltale new "Title"`, the

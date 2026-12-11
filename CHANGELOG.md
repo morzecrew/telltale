@@ -9,11 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- `decisions.yaml` and each new phase log open with a comment that names the
+  `telltale` command that writes them and what each grade asks. An agent
+  without the plugin reads the files right and leaves them alone, where before
+  it wrote log entries by hand that `telltale check` refused.
 
 ### Changed
 
-- ...
+- Every refusal names the next step: the command to run, the flag to give or
+  drop, or the values allowed.
+
+- `telltale check`, `telltale done` and the stop hook end with a hint when a
+  YAML file was edited by hand: undo the edit and make the change with the
+  command.
 
 ### Deprecated
 

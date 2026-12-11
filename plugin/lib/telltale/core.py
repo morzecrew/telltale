@@ -117,7 +117,7 @@ class Spec:
         return data
 
     def save_rows(self, data: dict[str, Any]) -> None:
-        self.rows_file.write_text(yamlish.dump(data))
+        self.rows_file.write_text(rows_header(self.number) + yamlish.dump(data))
 
     def phases(self) -> list[int]:
         d = self.path / "phases"
@@ -152,13 +152,28 @@ class Spec:
             entry = {"n": n, **entry}
             if entries:
                 out.write(yamlish.dump({"entries": [entry]}).split("\n", 1)[1])
-            else:
+            else:  # the first entry writes the whole file; a log written before headers keeps its bytes, so has none
                 out.truncate(0)
-                out.write(yamlish.dump({**data, "entries": [entry]}))
+                out.write(log_header(self.number, phase) + yamlish.dump({**data, "entries": [entry]}))
         return n
 
     def row(self, rid: str) -> dict[str, Any] | None:
         return next((r for r in self.rows()["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
+
+
+def rows_header(number: int) -> str:
+    """The first lines of decisions.yaml, for an agent that meets the file without the plugin or its skills."""
+    return (f"# telltale: the graded decision rows of spec {number:04d}. Written only by the telltale command\n"
+            "# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);\n"
+            "# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who\n"
+            "# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.\n")
+
+
+def log_header(number: int, phase: int) -> str:
+    """The first lines of a phase log, for an agent that meets the file without the plugin or its skills."""
+    return (f"# telltale: the log of phase {phase} of spec {number:04d}: each departure, choice and close-out, in order.\n"
+            "# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin\n"
+            "# github.com/morzecrew/telltale); never edit this file by hand.\n")
 
 
 def all_specs(root: Path) -> list[Spec]:
@@ -182,7 +197,8 @@ def get_spec(root: Path, ref: str) -> Spec:
     if not found:
         raise TelltaleError(f"no spec {n:04d} under {specs_dir(root).relative_to(root)}/ (telltale list shows what there is)")
     if len(found) > 1:
-        raise TelltaleError(f"two folders hold spec {n:04d}: " + ", ".join(r.path.name for r in found))
+        raise TelltaleError(f"two folders hold spec {n:04d}: " + ", ".join(r.path.name for r in found)
+                            + ". A number names one spec: keep one folder and rename the other to a free number (telltale list)")
     return found[0]
 
 
@@ -352,7 +368,7 @@ def leaning(lean: str | None, options: list[str] | None) -> dict[str, Any]:
     return out
 
 
-SETTLED = "options and a lean belong to an OPEN row: a settled row states its value in its text"
+SETTLED = "options and a lean belong to an OPEN row: drop --option and --lean, and state the settled value in the row's --text"
 
 
 def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | None, owner: bool,
@@ -361,7 +377,7 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
     if grade not in GRADES:
         raise TelltaleError(f"grade is one of {', '.join(GRADES)}")
     if not text.strip():
-        raise TelltaleError("a row needs its text: the decision, self-contained, with the reason that carries it")
+        raise TelltaleError("a row needs its --text: the decision, self-contained, with the reason that carries it")
     choice = leaning(lean, options)
     if choice and grade != "OPEN":
         raise TelltaleError(SETTLED)
@@ -372,7 +388,7 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
         proposal(spec, source)
         taken = answered(spec)
         if source in taken:
-            raise TelltaleError(f"{source} is already answered by {taken[source]}")
+            raise TelltaleError(f"{source} is already answered by {taken[source]}; nothing to do (telltale pending {spec.number} lists what is open)")
     numeric = [int(row_id(r.get("id"))) for r in data["decisions"] if row_id(r.get("id")).isdigit()]
     rid = (max(numeric) if numeric else 0) + 1
     row: dict[str, Any] = {"id": rid, "grade": grade, "text": text.strip()}
@@ -392,7 +408,7 @@ def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = 
     data = spec.rows()
     row = next((r for r in data["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
     if row is None:
-        raise TelltaleError(f"spec {spec.number:04d} has no row {rid}")
+        raise TelltaleError(f"spec {spec.number:04d} has no row {rid} (telltale show {spec.number} lists its rows)")
     if not why.strip():
         raise TelltaleError("say why: --why is what a later reader has instead of the conversation")
     if grade is not None:
@@ -434,7 +450,7 @@ def decline(spec: Spec, source: str, why: str) -> None:
     proposal(spec, source)
     taken = answered(spec)
     if source in taken:
-        raise TelltaleError(f"{source} is already answered by {taken[source]}")
+        raise TelltaleError(f"{source} is already answered by {taken[source]}; nothing to do (telltale pending {spec.number} lists what is open)")
     if not why.strip():
         raise TelltaleError("say why the proposal is declined; that sentence is what stops it being proposed again")
     data = spec.rows()
@@ -452,10 +468,10 @@ def proposal(spec: Spec, source: str) -> dict[str, Any]:
     entries = spec.log(int(m.group(1)))["entries"]
     k = int(m.group(2))
     if not 1 <= k <= len(entries):
-        raise TelltaleError(f"phase {m.group(1)}'s log has no entry {k}")
+        raise TelltaleError(f"phase {m.group(1)}'s log has no entry {k} (telltale show {spec.number} p{m.group(1)} lists its entries)")
     entry = entries[k - 1]
     if not entry.get("proposal"):
-        raise TelltaleError(f"{source} proposes no row")
+        raise TelltaleError(f"{source} proposes no row: --from names an entry logged with a --proposal (telltale pending {spec.number} lists them)")
     return entry
 
 
@@ -540,7 +556,7 @@ def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, 
         legal = {ACTION_BY_GRADE[grade]}
         action = action or ACTION_BY_GRADE[grade]
     if action not in legal:
-        raise TelltaleError(f"a {grade} row allows {' or '.join(sorted(legal))}, not {action}")
+        raise TelltaleError(f"a {grade} row allows {' or '.join(sorted(legal))}, not {action}: drop --action, which the grade sets")
     if unlisted and not (proposal_text or "").strip():
         raise TelltaleError("an unlisted decision owes a row: give --proposal, written as the row would read")
     if not claim.strip():
@@ -573,7 +589,7 @@ def choices(spec: Spec, phase: int) -> list[tuple[str, dict[str, Any]]]:
 
 def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
     if not text.strip():
-        raise TelltaleError(f"a {key} needs text")
+        raise TelltaleError(f"a {key} needs text: say what it records, in one or more sentences")
     return spec.append_entry(phase, {"at": now(), key: text.strip(), **writer(by)})
 
 
@@ -584,9 +600,20 @@ def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str 
 class Report:
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    hand_edited: list[str] = field(default_factory=list)
 
-    def add(self, where: str, what: str) -> None:
+    def add(self, where: str, what: str, *, fix_named: bool = False) -> None:
         self.problems.append(f"PROBLEM {where}: {what}")
+        if where.endswith(".yaml") and not fix_named and where not in self.hand_edited:
+            self.hand_edited.append(where)
+
+    def lines(self) -> list[str]:
+        """The problems, then how to undo the hand edit behind a problem in a file only telltale writes."""
+        if not self.hand_edited:
+            return self.problems
+        return [*self.problems, (f"HINT only telltale writes {', '.join(self.hand_edited)}, and it never writes a problem: "
+                                 "undo the hand edit (git checkout -- FILE, or from the commit before it) and make the "
+                                 "change with the telltale command (telltale --help)")]
 
 
 def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
@@ -797,7 +824,7 @@ def check_silence(root: Path, specs: list[Spec], base: str, rep: Report, only: s
         for r in locked:
             hit = [f for f in files if any(glob_match(f, g) for g in r["paths"])]
             if hit and row_id(r["id"]) not in cited:
-                rep.add(spec.rel(spec.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved)")
+                rep.add(spec.rel(spec.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved)", fix_named=True)
 
 
 def merge_base(root: Path) -> str | None:

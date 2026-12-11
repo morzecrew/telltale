@@ -140,6 +140,27 @@ class Checks(Repo):
     def test_a_clean_spec_passes(self) -> None:
         self.assertEqual(self.problems(), [])
 
+    def test_each_written_file_says_what_writes_it(self) -> None:
+        rows = (self.folder / "decisions.yaml").read_text()
+        self.assertTrue(rows.startswith("# telltale: the graded decision rows of spec 0001."), rows[:120])
+        self.assertIn("never edit this file by hand", rows)
+        self.assertIn("LOCKED: code that contradicts the row halts the builder", rows)
+        for claim in ("first", "second"):
+            self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", claim, "--evidence", "README.md")
+        log = (self.folder / "phases" / "p1.yaml").read_text()
+        self.assertTrue(log.startswith("# telltale: the log of phase 1 of spec 0001"), log[:120])
+        self.assertEqual(log.count("# telltale:"), 1, "appending keeps one header")
+        self.assertEqual([e["claim"] for e in yamlish.load(log)["entries"]], ["first", "second"])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_log_written_before_headers_keeps_its_bytes(self) -> None:
+        self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "first", "--evidence", "README.md")
+        log = self.folder / "phases" / "p1.yaml"
+        old = log.read_text().split("\n", 3)[3]
+        log.write_text(old)
+        self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "second", "--evidence", "README.md")
+        self.assertTrue(log.read_text().startswith(old))
+
     def test_a_decision_table_in_the_prose_is_a_problem(self) -> None:
         design = self.folder / "design.md"
         design.write_text(design.read_text() + "\n| # | Grade | Decision |\n| --- | --- | --- |\n| 3 | `OPEN` | x |\n")
@@ -160,12 +181,18 @@ class Checks(Repo):
         self.assertIn("only grows at its end", found)
         self.assertIn("row 2 is gone", found)
         self.assertIn("grade changed with no history", found)
+        hint = [line for line in telltale(self.root, "check", "--base", base).stdout.splitlines() if line.startswith("HINT")]
+        self.assertEqual(len(hint), 1)
+        self.assertIn("decisions.yaml", hint[0])
+        self.assertIn("p1.yaml", hint[0])
+        self.assertIn("git checkout -- FILE", hint[0])
 
     def test_silence_on_a_locked_rows_files_is_caught_and_a_close_out_clears_it(self) -> None:
         commit_all(self.root, "base")
         base = git(self.root, "rev-parse", "HEAD").strip()
         (self.root / "src" / "store.py").write_text("a\nb\nc\nd\n")
         self.assertTrue(any(re.search(r"LOCKED row 1 governs src/store.py", p) for p in self.problems("--base", base)))
+        self.assertNotIn("HINT", telltale(self.root, "check", "--base", base).stdout, "silence names its own fix")
         self.ok("log", "add", "1", "p1", "--decision", "1", "--kind", "resolved", "--claim", "stayed in Redis", "--evidence", "src/store.py:4")
         self.assertEqual(self.problems("--base", base), [])
 

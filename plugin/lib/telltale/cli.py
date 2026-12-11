@@ -83,7 +83,7 @@ def cmd_show(root: Path, a: argparse.Namespace) -> int:
     if a.what:
         row = spec.row(a.what)
         if row is None:
-            raise TelltaleError(f"spec {spec.number:04d} has no row {a.what}")
+            raise TelltaleError(f"spec {spec.number:04d} has no row {a.what} (telltale show {spec.number} lists its rows)")
         print(yamlish.dump({"spec": spec.number, "decisions": [row]}), end="")
         return 0
     print(f"Spec {spec.number:04d} — {spec.title()}")
@@ -125,7 +125,7 @@ def cmd_rows(root: Path, a: argparse.Namespace) -> int:
         try:
             rel = Path(given).resolve().relative_to(root.resolve()).as_posix()
         except ValueError:
-            raise TelltaleError(f"{given} is outside the repository at {root}") from None
+            raise TelltaleError(f"{given} is outside the repository at {root}: give a path inside it, or --root for another") from None
         found = core.governing(root, rel, under=(root / rel).is_dir())
         if not found:
             print(f"{rel}: no row governs it; a decision made here is unlisted and owes a proposal")
@@ -144,7 +144,7 @@ def cmd_check(root: Path, a: argparse.Namespace) -> int:
     if base == "auto":
         base = core.merge_base(root)
     rep = core.check(root, only, base)
-    for line in rep.problems:
+    for line in rep.lines():
         print(line)
     n = len(only) if only is not None else len(core.all_specs(root))
     verdict = "FAIL" if rep.problems else "OK"
@@ -268,7 +268,7 @@ def cmd_review(root: Path, a: argparse.Namespace) -> int:
 def cmd_done(root: Path, a: argparse.Namespace) -> int:
     act = core.active(root)
     if act is None:
-        raise TelltaleError("no active phase to end")
+        raise TelltaleError("no active phase to end (telltale status shows the state; telltale start NNNN pN begins one)")
     spec = core.get_spec(root, str(act.spec))
     edited = sorted({t["path"] for t in core.touches(root, act.since)})
     if edited and not core.has_review(spec, act.phase):
@@ -279,7 +279,7 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
     base = core.merge_base(root)
     rep = core.check(root, [spec], base)
     if rep.problems:
-        for line in rep.problems:
+        for line in rep.lines():
             print(line)
         print(f"FAIL  phase {act.phase} of spec {spec.number:04d} stays active: fix the problems above, then telltale done")
         return 2

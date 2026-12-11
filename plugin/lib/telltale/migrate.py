@@ -422,7 +422,7 @@ def run(root: Path, dry_run: bool = False) -> int:
         stats["rows"] += len(rows)
     for rel, (n, ph) in phase_logs.items():
         entries = log_entries(mentions(relink((root / rel).read_text(), "logs", str(Path(moves[rel]).parent), moves), moves))
-        writes[moves[rel]] = yamlish.dump({"spec": n, "phase": ph, "migrated_from": rel, "entries": entries})
+        writes[moves[rel]] = core.log_header(n, ph) + yamlish.dump({"spec": n, "phase": ph, "migrated_from": rel, "entries": entries})
         stats["phase_logs"] += 1
         stats["entries"] += len(entries)
         for e in entries:
@@ -434,7 +434,7 @@ def run(root: Path, dry_run: bool = False) -> int:
                     stats["from"] += 1
                     break
     for n, data in rows_by_spec.items():
-        writes[folder[n] + "/decisions.yaml"] = yamlish.dump(data)
+        writes[folder[n] + "/decisions.yaml"] = core.rows_header(n) + yamlish.dump(data)
     for rel, new in files_only.items():
         if new in writes:
             continue
