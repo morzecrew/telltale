@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import BIN, commit_all, git, git_repo, telltale
+from support import BIN, commit_all, git, git_repo, hook, telltale
 from telltale import yamlish
 
 
@@ -225,6 +225,29 @@ class Phases(Repo):
         self.assertIn("stays active", done.stdout)
         self.ok("log", "add", "--decision", "1", "--kind", "resolved", "--claim", "kept Redis", "--evidence", "src/store.py:1")
         self.assertIn("done:", self.ok("done"))
+
+    def test_a_phase_that_changed_files_ends_only_after_a_review(self) -> None:
+        commit_all(self.root, "base")
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "store.py; row 1 governs it")
+        (self.root / "src" / "store.py").write_text("a\nB\nc\n")
+        commit_all(self.root, "wip: the review still sees what the phase committed")
+        (self.root / "src" / "cache.py").write_text("new\n")
+        hook(self.root, "post-edit", {"session_id": "s", "tool_input": {"file_path": str(self.root / "src" / "store.py")}})
+        self.ok("log", "add", "--decision", "1", "--kind", "resolved", "--claim", "kept Redis", "--evidence", "src/store.py:1")
+        done = telltale(self.root, "done")
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("changed 1 file(s) (src/store.py) and has no review", done.stdout)
+        brief = self.ok("review")
+        packet = Path(re.search(r"The change itself: (\S+?),", brief).group(1))  # type: ignore[union-attr]
+        diff = packet.read_text()
+        self.assertIn("+B", diff)
+        self.assertIn("+++ b/src/cache.py\n@@ -0,0 +1,1 @@\n+new", diff)
+        self.assertNotIn(".telltale", diff)
+        self.assertIn("review p1#3", self.ok("review", "--done", "1 finding: logged as p1#2"))
+        self.assertIn("done: phase 1 of spec 0001", self.ok("done"))
+        self.assertIn("**3. Review**: 1 finding", self.ok("render", "1"))
+        self.assertIn("OK", self.ok("check", "1"))
 
     def test_concurrent_writers_get_distinct_numbers(self) -> None:
         procs = [subprocess.Popen([sys.executable, str(BIN), "--root", str(self.root), "log", "note", "1", "p1", f"writer {i}", "--by", f"a{i}"],

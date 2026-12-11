@@ -24,9 +24,13 @@ skill's: load it first.
    `--lean`, carry on. A command that answers `STOP` ends the build: go to step 5.
 4. Subagents only for work split by file, each told which files are its own.
    They are given the rows and log for themselves.
-5. Run the tests the phase touches, then `telltale done`. It refuses while the
-   spec fails its check, and says what to fix. Close-outs owed for `LOCKED` rows
-   are among the things it reports.
+5. Run the tests the phase touches. Then `telltale review`: give the brief it
+   prints, as written, to a fresh subagent, which compares the change with the
+   spec without your account of it. Fix or log each finding the log does not
+   hold, record the review with `telltale review --done "..."`, then `telltale
+   done`. It refuses while the spec fails its check, or while a phase that
+   changed files has no review, and says what to fix. Close-outs owed for
+   `LOCKED` rows are among the things it reports.
 6. Report in this order: halts (each needs the owner, with its options and your
    lean), proposals for the author (`telltale pending NNNN`), the choices
    `telltale done` listed as made on the owner's behalf, drift, then what was

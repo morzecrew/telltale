@@ -43,8 +43,12 @@ is on the Bash tool's PATH while the plugin is enabled.
    instant, derives the action the grade allows (a `LOCKED` row halts), and
    refuses evidence nobody can locate. Short of a halt the builder does not stop
    to ask: an entry names what it passed over (`--option`) and its pick
-   (`--lean`). `telltale done` checks the phase before it ends it, then lists
-   every choice made on the owner's behalf, for the owner to flip any of them.
+   (`--lean`). Before the end, `telltale review` hands a fresh subagent the spec
+   and one diff of the phase, to list the departures the builder did not
+   notice; each is fixed or logged. `telltale done` checks the phase, and that
+   a phase which changed files recorded its review, before it ends it, then
+   lists every choice made on the owner's behalf, for the owner to flip any of
+   them.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
    the author accepts one with `telltale row add 14 ... --from p2#3` or declines
    it with a reason. Rows are never removed or renumbered.
@@ -68,7 +72,7 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 `telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
 `pending NNNN`, `render NNNN`, `rows PATH` (the rows that govern a file),
 `check [--base REF]`, `status`. A phase:
-`start NNNN pN`, `log plan|add|note`, `done`. The design: `new`, `row
+`start NNNN pN`, `log plan|add|note`, `review [--done SUMMARY]`, `done`. The design: `new`, `row
 add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
 entry numbers, and `--by` names the writer. `telltale migrate` moves a
 repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
