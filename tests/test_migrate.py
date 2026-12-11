@@ -87,6 +87,8 @@ class Migrate(unittest.TestCase):
         self.assertIn("[the log](phases/p1.yaml)", design)
         log = yamlish.load((folder / "phases" / "p1.yaml").read_text())
         self.assertEqual([("note" in e, e.get("decision")) for e in log["entries"]], [(True, None), (False, "unlisted"), (True, None)])
+        self.assertTrue((folder / "decisions.yaml").read_text().startswith("# telltale: the graded decision rows of spec 0001."))
+        self.assertTrue((folder / "phases" / "p1.yaml").read_text().startswith("# telltale: the log of phase 1 of spec 0001"))
         self.assertEqual(log["migrated_from"], "logs/rfc-0001-p1.md")
         self.assertFalse((self.root / "rfcs").exists() or (self.root / "logs").exists())
         self.assertTrue((self.root / ".telltale" / "logs" / "T-0007.md").exists())
