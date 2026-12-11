@@ -303,9 +303,7 @@ def cites(row_text: str, log_name: str, entry: dict[str, Any]) -> bool:
     if entry.get("at") and str(entry["at"]) not in row_text:
         return False
     d = str(entry.get("decision", ""))
-    if d != "unlisted" and not re.search(rf"(?:\bD-|\bdecision\s+|\brow\s+){re.escape(d)}\b", row_text):
-        return False
-    return True
+    return d == "unlisted" or bool(re.search(rf"(?:\bD-|\bdecision\s+|\brow\s+){re.escape(d)}\b", row_text))
 
 
 # --- links -----------------------------------------------------------------------
