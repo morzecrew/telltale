@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -11,6 +12,13 @@ from pathlib import Path
 
 from support import BIN, commit_all, git, git_repo, hook, telltale
 from telltale import yamlish
+
+
+class Version(unittest.TestCase):
+    def test_the_version_is_the_plugin_manifests(self) -> None:
+        manifest = json.loads((BIN.parent.parent / ".claude-plugin" / "plugin.json").read_text())
+        done = subprocess.run([sys.executable, str(BIN), "--version"], capture_output=True, text=True, check=False)
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, f"telltale {manifest['version']}"))
 
 
 class Repo(unittest.TestCase):
