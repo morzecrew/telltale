@@ -8,6 +8,7 @@ is for working on it.
 ```sh
 cd tests && python3 -m unittest discover -s . -p 'test_*.py'
 scripts/validate-plugin.sh
+ruff check .
 pyright
 python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-rules CHANGELOG.md
 ```

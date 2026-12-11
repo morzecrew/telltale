@@ -1,2 +1,4 @@
 # The plugin runs on the python3 a Mac ships.
 target-version = "py39"
+# Vendored from morzecrew/agent-skills; checked there.
+extend-exclude = [".agents"]
