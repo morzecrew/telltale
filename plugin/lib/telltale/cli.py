@@ -12,7 +12,10 @@ Running a phase (spec-log):
   telltale start NNNN pN                 make it the active phase: the commands below may then omit NNNN pN,
                                          code edits wait for a plan, and the spec is read-only until done
   telltale status                        the active phase, its entries, and files more than one agent edited
-  telltale done                          check the phase and end it; refused while its spec fails the check
+  telltale review [--done SUMMARY]       a brief for a fresh reviewer: the spec against everything the phase changed;
+                                         --done records what it found and what became of each finding
+  telltale done                          check the phase and end it; refused while its spec fails the check, or
+                                         while a phase that changed files has recorded no review
   telltale log plan [NNNN pN] TEXT       the plan: files, the row behind each choice, what the spec leaves open
   telltale log add [NNNN pN] --decision ROW|unlisted --claim C --evidence E
                     (--class discovery|spec-gap|drift|irreducible | --kind resolved|blocked)
@@ -173,6 +176,7 @@ def cmd_start(root: Path, a: argparse.Namespace) -> int:
     else:
         print('next: telltale log plan "..." — the files you will touch, the row behind each non-trivial choice, and the '
               "decisions the spec does not settle. Code edits are refused until it is logged.")
+    print("before telltale done: telltale review, a fresh reviewer's comparison of the change with the spec")
     return 0
 
 
@@ -204,11 +208,63 @@ def print_choices(spec: core.Spec, phase: int) -> None:
         print(f"  {handle} row {e.get('decision')} ({e.get('grade')}, {e.get('action')}): {first_line(e.get('claim', ''), 100)}{alts}")
 
 
+REVIEW = """\
+Give the brief between the lines, as written, to a fresh subagent (a general-purpose agent). It must not hear your
+account of the build, or it reviews your reasoning instead of the code. With no way to start one, do the review
+yourself: the design section by section, then the rows, against the diff, before you reread your own notes.
+----
+You review a change against its spec as someone who did not write it. Read and report only: edit nothing, log nothing.
+
+The spec: {design} (the prose) and {rows} (the graded rows; `telltale show {n}` lists them).
+The change builds phase {phase}: read what the design's phasing gives phase {phase}.
+The change itself: {packet}, every file changed since the phase began (.telltale/ left out). Open the files
+where the diff is not enough.
+
+Walk the design section by section, then the rows one by one, and list every place the build departs from the spec:
+- contradicts: does other than a row or the prose says
+- omits: leaves out what phase {phase} owes: code, tests, docs pages, wiring the spec names
+- adds: behaviour or surface the spec does not mention: extra fields, other errors or defaults, another order of work
+- settles: picks one way where the spec is silent or a row is OPEN
+Also list where code the change relies on already contradicts a row.
+
+One line each, most material first, at most 25:
+KIND | row or section | the spec says | the build does | path:line
+Leave out style and naming. Answer "none" if nothing departs.
+----
+Then, for each finding: fix the build, or log it (telltale log add ...) unless an entry already holds it; a LOCKED
+row the build cannot meet is a halt. Last: telltale review --done "N findings: K fixed, M logged (p{phase}#..), J
+already logged". telltale done refuses a phase that changed files until a review is recorded.
+"""
+
+
+def cmd_review(root: Path, a: argparse.Namespace) -> int:
+    act = core.active(root)
+    if act is None:
+        raise TelltaleError("no active phase to review (telltale start NNNN pN)")
+    spec = core.get_spec(root, str(act.spec))
+    if a.done is not None:
+        n = core.add_note(spec, act.phase, a.done, key="review")
+        print(f"review p{act.phase}#{n} in {spec.rel(spec.log_file(act.phase))}; next: telltale done")
+        return 0
+    packet = core.state_dir(root) / "review" / f"p{act.phase}.diff"
+    packet.parent.mkdir(parents=True, exist_ok=True)
+    packet.write_text(core.review_packet(root, act.base or core.merge_base(root) or "HEAD"))
+    print(REVIEW.format(design=spec.rel(spec.design), rows=spec.rel(spec.rows_file), n=spec.number, phase=act.phase,
+                        packet=packet), end="")
+    return 0
+
+
 def cmd_done(root: Path, a: argparse.Namespace) -> int:
     act = core.active(root)
     if act is None:
         raise TelltaleError("no active phase to end")
     spec = core.get_spec(root, str(act.spec))
+    edited = sorted({t["path"] for t in core.touches(root, act.since)})
+    if edited and not core.has_review(spec, act.phase):
+        print(f"FAIL  phase {act.phase} of spec {spec.number:04d} changed {len(edited)} file(s) ({', '.join(edited[:3])}"
+              f"{', ...' if len(edited) > 3 else ''}) and has no review. Run telltale review: a fresh reviewer compares the "
+              "change with the spec; fix or log what it finds, record it with telltale review --done, then telltale done")
+        return 2
     base = core.merge_base(root)
     rep = core.check(root, [spec], base)
     if rep.problems:
@@ -315,6 +371,9 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_start)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("done").set_defaults(fn=cmd_done)
+    s = sub.add_parser("review")
+    s.add_argument("--done", metavar="SUMMARY", help="record the review: what it found and what became of each finding")
+    s.set_defaults(fn=cmd_review)
     s = sub.add_parser("show")
     s.add_argument("spec")
     s.add_argument("what", nargs="?")

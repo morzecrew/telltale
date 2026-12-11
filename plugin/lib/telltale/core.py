@@ -200,6 +200,7 @@ class Active:
     spec: int
     phase: int
     since: str
+    base: str = ""  # the commit the phase started from, which its review diffs against
 
 
 def active(root: Path) -> Active | None:
@@ -207,14 +208,14 @@ def active(root: Path) -> Active | None:
     if not f.exists():
         return None
     d = yamlish.load(f.read_text())
-    return Active(int(d["spec"]), int(d["phase"]), str(d["since"]))
+    return Active(int(d["spec"]), int(d["phase"]), str(d["since"]), str(d.get("base") or ""))
 
 
 def start_phase(root: Path, spec: Spec, phase: int) -> Active:
     d = state_dir(root)
     d.mkdir(parents=True, exist_ok=True)
-    a = Active(spec.number, phase, now())
-    (d / "phase.yaml").write_text(yamlish.dump({"spec": a.spec, "phase": a.phase, "since": a.since}))
+    a = Active(spec.number, phase, now(), (git(root, "rev-parse", "HEAD") or "").strip())
+    (d / "phase.yaml").write_text(yamlish.dump({"spec": a.spec, "phase": a.phase, "since": a.since, "base": a.base}))
     return a
 
 
@@ -241,6 +242,27 @@ def guard_rows(root: Path, spec: Spec) -> None:
 
 def has_plan(spec: Spec, phase: int) -> bool:
     return any("plan" in e for e in spec.log(phase)["entries"])
+
+
+def has_review(spec: Spec, phase: int) -> bool:
+    return any("review" in e for e in spec.log(phase)["entries"])
+
+
+def review_packet(root: Path, base: str) -> str:
+    """The change since `base` as one diff a reviewer reads: tracked files diffed, new files whole, .telltale/ left out."""
+    text = git(root, "diff", base, "--", ".", ":(exclude).telltale") or ""
+    for line in (git(root, "status", "--porcelain", "--untracked-files=all") or "").splitlines():
+        rel = line[3:].strip('"')
+        if not line.startswith("??") or rel.startswith(".telltale/"):
+            continue
+        try:
+            lines = (root / rel).read_text().splitlines()
+        except (OSError, UnicodeDecodeError):
+            text += f"new file {rel} (not text)\n"
+            continue
+        text += f"diff --git a/{rel} b/{rel}\nnew file\n--- /dev/null\n+++ b/{rel}\n@@ -0,0 +1,{len(lines)} @@\n"
+        text += "".join(f"+{x}\n" for x in lines)
+    return text
 
 
 def record_touch(root: Path, session: str, agent: str, path: str) -> None:
@@ -634,7 +656,7 @@ def check_log(spec: Spec, phase: int, rows: dict[str, Any] | None, rep: Report) 
         at = f"{where}#{i}"
         if e.get("n") != i:
             rep.add(at, f"entry numbers run 1, 2, 3 in order; found {e.get('n')!r}")
-        if "note" in e or "plan" in e:
+        if "note" in e or "plan" in e or "review" in e:
             continue
         if migrated:
             continue
@@ -839,6 +861,8 @@ def rows_md(spec: Spec) -> str:
 def entry_md(e: dict[str, Any]) -> str:
     if "plan" in e:
         return f"**{e.get('n')}. Plan**{', by ' + str(e['by']) if e.get('by') else ''}: {e['plan']}"
+    if "review" in e:
+        return f"**{e.get('n')}. Review**: {e['review']}"
     if "note" in e:
         return f"**{e.get('n')}.** {e['note']}" if not str(e["note"]).startswith(("#", "```", "|", "-")) else str(e["note"])
     head = f"**{e.get('n')}. Decision {e.get('decision')} ({e.get('grade')}), {e.get('action')}**"
