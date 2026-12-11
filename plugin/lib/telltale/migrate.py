@@ -287,9 +287,10 @@ def rows_of(doc: dict[str, Any]) -> list[dict[str, Any]]:
             row["grade"] = token.group(1)
         elif cell:
             row["grade_cell"] = cell
-        row["text"] = r.get("decision") or r.get("question") or ""
+        text = next((k for k in ("decision", "row", "question") if r.get(k)), "decision")
+        row["text"] = r.get(text) or ""
         for k, v in r.items():
-            if k in ("id", "grade", "decision") or (k == "question" and not r.get("decision")):
+            if k in ("id", "grade", "decision", text):
                 continue
             row["origin" if k == "from" else k] = v
         out.append(row)

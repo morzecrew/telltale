@@ -111,6 +111,11 @@ class Migrate(unittest.TestCase):
         done = telltale(self.root, "migrate")
         self.assertEqual(done.returncode, 1)
 
+    def test_a_row_column_holds_the_rows_text(self) -> None:
+        rows = migrate.rows_of(migrate.parse_md(RFC.replace("| # | Grade | Decision |", "| # | Grade | Row |")))
+        self.assertEqual(rows[0]["text"], "Sessions live in Redis.")
+        self.assertNotIn("row", rows[0])
+
     def test_the_markdown_parser_round_trips(self) -> None:
         doc = migrate.parse_md(RFC)
         self.assertEqual(migrate.render_md(doc), RFC)
