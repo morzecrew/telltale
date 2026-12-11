@@ -164,7 +164,8 @@ reader finds later: a docs page the spec names and the change left alone, an
 event that gained a field, a check run in another order. `telltale review`
 prints a brief for a fresh subagent: the spec, the phase, and one diff of
 everything the phase changed. Give it the brief as written and nothing of your
-own account. It reports one line per departure; for each, fix the build or log
+own account, in the foreground, and wait: what you change while it reads is
+not in its diff. It reports one line per departure; for each, fix the build or log
 it, unless an entry already holds it. Then `telltale review --done "N findings:
 K fixed, M logged (p2#5-7), J already logged"`. `telltale done` refuses a phase
 that changed files until a review is recorded.
