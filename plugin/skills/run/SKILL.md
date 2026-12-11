@@ -25,8 +25,9 @@ skill's: load it first.
 4. Subagents only for work split by file, each told which files are its own.
    They are given the rows and log for themselves.
 5. Run the tests the phase touches. Then `telltale review`: give the brief it
-   prints, as written, to a fresh subagent, which compares the change with the
-   spec without your account of it. Fix or log each finding the log does not
+   prints, as written, to a fresh subagent in the foreground, which compares the
+   change with the spec without your account of it, and wait for its report:
+   while it runs, change nothing. Fix or log each finding the log does not
    hold, record the review with `telltale review --done "..."`, then `telltale
    done`. It refuses while the spec fails its check, or while a phase that
    changed files has no review, and says what to fix. Close-outs owed for

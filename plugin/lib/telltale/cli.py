@@ -209,9 +209,10 @@ def print_choices(spec: core.Spec, phase: int) -> None:
 
 
 REVIEW = """\
-Give the brief between the lines, as written, to a fresh subagent (a general-purpose agent). It must not hear your
-account of the build, or it reviews your reasoning instead of the code. With no way to start one, do the review
-yourself: the design section by section, then the rows, against the diff, before you reread your own notes.
+Give the brief between the lines, as written, to a fresh subagent (a general-purpose agent) in the foreground, and
+wait for its report before you do anything else. It must not hear your account of the build, or it reviews your
+reasoning instead of the code. With no way to start one, do the review yourself: the design section by section, then
+the rows, against the diff, before you reread your own notes.
 ----
 You review a change against its spec as someone who did not write it. Read and report only: edit nothing, log nothing.
 
