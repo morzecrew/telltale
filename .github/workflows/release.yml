@@ -1,0 +1,28 @@
+name: Release
+
+# The owner pushes a tag vX.Y.Z; this publishes the GitHub release whose notes
+# are the CHANGELOG.md section "## [X.Y.Z] - YYYY-MM-DD".
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: notes from the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/release-notes.sh "$TAG" > notes.md
+      - name: tests
+        working-directory: tests
+        run: python3 -m unittest discover -s . -p 'test_*.py'
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md

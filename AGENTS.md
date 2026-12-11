@@ -32,5 +32,10 @@ python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-ru
   `python3 .agents/skills/gitmoji-conventional/scripts/check_commit_msg.py --file MSG`.
 - A user-visible change adds a `CHANGELOG.md` entry under `[Unreleased]`,
   following the `keep-a-changelog` skill.
+- A release is the owner's. A pull request moves `[Unreleased]` into
+  `## [X.Y.Z] - YYYY-MM-DD` and sets `version` in
+  `plugin/.claude-plugin/plugin.json`; once it merges, the owner pushes the tag
+  `vX.Y.Z`, and the Release workflow publishes that section as the release
+  notes.
 - Public text (commits, pull requests, issues, docs) names no machine: no home
   paths, hostnames, ports or addresses.
