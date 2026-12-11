@@ -15,7 +15,8 @@ concurrency:
 jobs:
   test:
     name: test (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # setup-python has no 3.9 build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
