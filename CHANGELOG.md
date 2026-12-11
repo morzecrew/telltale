@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- ...
+- `telltale migrate` reads a decision table whose text column is headed
+  `Row`. Its rows came out with no text before, and failed the check.
 
 ### Security
 
