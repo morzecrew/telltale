@@ -107,8 +107,9 @@ def session_start(event: dict[str, Any], root: Path) -> int:
     if act:
         print(f"telltale: phase {act.phase} of spec {act.spec:04d} is active (telltale status).")
     print(f"This repository keeps {len(specs)} spec(s) in .telltale/specs/NNNN-slug/: design.md (prose), "
-          "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list` and "
-          "`telltale show NNNN`; write rows and log entries only with `telltale row ...` and `telltale log ...`"
+          "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list`, "
+          "`telltale show NNNN`, and `telltale rows PATH` for the rows over a file; write rows and log entries only "
+          "with `telltale row ...` and `telltale log ...`"
           f" (the command is {BIN} if `telltale` is not on PATH).")
     return 0
 

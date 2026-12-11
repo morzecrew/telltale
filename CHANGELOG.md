@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale render NNNN` prints a spec with its rows and logs as Markdown, for people.
 
+- `telltale rows PATH` lists the rows, across every spec, that govern a file or directory, so an agent reading code can find its contract without editing it.
+
 - `telltale migrate` moves Markdown RFCs, `rfcs/NNNN-*.md` and `logs/rfc-NNNN-pN.md`, into `.telltale/specs/` word for word, rewriting links across the repository.
 
 - The `spec-writer` and `spec-log` skills, written for the command. Their names differ from the Markdown-era `rfc-writer` and `flag-dont-flip` a repository may still carry, so the two never answer to one name.

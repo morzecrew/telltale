@@ -5,6 +5,7 @@ Reading:
   telltale show NNNN [ROW | pN]          a spec's rows and logs, one row, or one phase's log
   telltale pending NNNN [--check]        proposals no row or decline has answered yet
   telltale render NNNN                   the whole spec as Markdown, for people
+  telltale rows PATH...                  the rows, across every spec, that govern each file or directory
   telltale check [NNNN...] [--base REF]  the rules; with --base, also append-only and silence
 
 Running a phase (spec-log):
@@ -103,6 +104,24 @@ def cmd_pending(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_render(root: Path, a: argparse.Namespace) -> int:
     print(core.render(core.get_spec(root, a.spec)), end="")
+    return 0
+
+
+def cmd_rows(root: Path, a: argparse.Namespace) -> int:
+    for given in a.paths:
+        try:
+            rel = Path(given).resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            raise TelltaleError(f"{given} is outside the repository at {root}") from None
+        found = core.governing(root, rel, under=(root / rel).is_dir())
+        if not found:
+            print(f"{rel}: no row governs it; a decision made here is unlisted and owes a proposal")
+            continue
+        print(f"{rel}:")
+        for spec, r in found:
+            lean = f" Lean: {r['lean']}." if r.get("lean") and r.get("grade") == "OPEN" else ""
+            text = " ".join(str(r.get("text", "")).split())
+            print(f"  Spec {spec.number:04d} row {r.get('id')} ({r.get('grade') or 'LOCKED'}): {text}{lean} [{', '.join(r['paths'])}]")
     return 0
 
 
@@ -307,6 +326,9 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("render")
     s.add_argument("spec")
     s.set_defaults(fn=cmd_render)
+    s = sub.add_parser("rows")
+    s.add_argument("paths", nargs="+", metavar="PATH")
+    s.set_defaults(fn=cmd_rows)
     s = sub.add_parser("check")
     s.add_argument("spec", nargs="*")
     s.add_argument("--base", help="a git ref, or auto for the merge base with origin")

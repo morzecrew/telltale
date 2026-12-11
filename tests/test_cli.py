@@ -175,6 +175,20 @@ class Reading(Repo):
         self.assertIn("Drift count: 1.", rendered)
 
 
+class Governs(Repo):
+    def test_rows_names_the_contract_over_a_file_or_beneath_a_directory(self) -> None:
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "guide.md").write_text("g\n")
+        self.ok("row", "add", "1", "--grade", "OPEN", "--text", "The guide's   order.", "--path", "docs/guide.md",
+                "--option", "by task", "--option", "by module", "--lean", "by task")
+        out = self.ok("rows", "src/store.py", "README.md", "docs")
+        self.assertIn("src/store.py:\n  Spec 0001 row 1 (LOCKED): Sessions live in Redis. [src/**]\n", out)
+        self.assertIn("README.md: no row governs it", out)
+        self.assertIn("docs:\n  Spec 0001 row 3 (OPEN): The guide's order. Lean: by task. [docs/guide.md]", out)
+        self.assertIn("src/store.py:", self.ok("rows", str(self.root / "src" / "store.py")))
+        self.assertIn("is outside the repository", self.refused("rows", "/"))
+
+
 class Phases(Repo):
     def test_start_status_done_and_the_short_forms(self) -> None:
         self.assertIn("no active phase", self.ok("status"))

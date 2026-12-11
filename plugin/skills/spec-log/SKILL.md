@@ -142,8 +142,14 @@ on the branch cites the row. Compliant work in that area owes an entry too, a
 ```bash
 telltale log add 14 p2 --decision 3 --kind resolved \
   --claim "touched the session store; sessions stayed in Redis as decided" \
-  --evidence src/session/store.py:12-40
+  --evidence '`pytest tests/test_session.py -k redis -q` 4 passed'
 ```
+
+**Prove the row held, not where the code is.** A `path:line` tells a reader
+where to look; a run of the test that would fail if the row were broken, with
+its output, tells them it held. Cite that run when one exists. When no test
+exercises the row, cite the code and say so in the claim: that gap is the first
+thing a reviewer looks for.
 
 A close-out takes no `--class` (nothing diverged); its action is `decided`.
 `--kind blocked` records a halt that is not a contradiction (a missing service,

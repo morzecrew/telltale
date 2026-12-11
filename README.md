@@ -66,7 +66,8 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 ## Commands
 
 `telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
-`pending NNNN`, `render NNNN`, `check [--base REF]`, `status`. A phase:
+`pending NNNN`, `render NNNN`, `rows PATH` (the rows that govern a file),
+`check [--base REF]`, `status`. A phase:
 `start NNNN pN`, `log plan|add|note`, `done`. The design: `new`, `row
 add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
 entry numbers, and `--by` names the writer. `telltale migrate` moves a

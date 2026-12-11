@@ -273,15 +273,17 @@ def shared_files(root: Path, since: str) -> dict[str, list[str]]:
     return {p: sorted(a) for p, a in sorted(by_path.items()) if len(a) > 1}
 
 
-def governing(root: Path, rel: str) -> list[tuple[Spec, dict[str, Any]]]:
-    """Every row, in every spec, whose paths match a file."""
+def governing(root: Path, rel: str, under: bool = False) -> list[tuple[Spec, dict[str, Any]]]:
+    """Every row, in every spec, whose paths match a file; with `under`, also any path beneath a directory."""
+    inside = rel.rstrip("/") + "/"
     out = []
     for spec in all_specs(root):
         try:
             rows = spec.rows()["decisions"]
         except yamlish.YamlError:
             continue
-        out += [(spec, r) for r in rows if r.get("paths") and any(glob_match(rel, g) for g in r["paths"])]
+        out += [(spec, r) for r in rows if r.get("paths")
+                and any(glob_match(rel, g) or (under and g.lstrip("/").startswith(inside)) for g in r["paths"])]
     return out
 
 
