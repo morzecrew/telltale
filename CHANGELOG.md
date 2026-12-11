@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ...
+
+### Changed
+
+- ...
+
+### Deprecated
+
+- ...
+
+### Removed
+
+- ...
+
+### Fixed
+
+- ...
+
+### Security
+
+- ...
+
+## [0.1.0] - 2026-12-12
+
+### Added
+
+- telltale is a Claude Code plugin: install it with `/plugin marketplace add morzecrew/telltale` and `/plugin install telltale@telltale`. It needs `python3` 3.9 or newer and `git`, and no binary.
+
 - A spec is a folder, `.telltale/specs/NNNN-slug/`: `design.md` holds the prose, `decisions.yaml` the rows graded `LOCKED`, `ASSUMED` or `OPEN`, and `phases/pN.yaml` the log of phase N.
 
 - The `telltale` command writes the rows and the log entries: `new`, `row add|grade|amend|decline`, `log add|note`. An entry gets its row's grade, its instant and the action the grade allows, and evidence that cannot be located is refused, so a malformed entry cannot be written.
@@ -41,14 +69,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
-### Fixed
-
-- Subagents logging the same phase at the same moment no longer get the same entry number.
-
-### Changed
-
-- telltale is a plugin only: install it with `/plugin marketplace add morzecrew/telltale` and `/plugin install telltale@telltale`. It needs `python3` 3.9 or newer and `git`, and no binary.
-
-### Removed
-
-- The log-trace engine: the Go binary, `.telltale/` intent, scenario and trace files, the `/telltale:pin` skill, the critic subagent and the hooks that guarded pinned files. Measured against a plain session it caught almost nothing the change's own tests missed, at about 1.8 times the cost.
+[unreleased]: https://github.com/morzecrew/telltale/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/morzecrew/telltale/releases/tag/v0.1.0
