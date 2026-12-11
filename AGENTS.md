@@ -8,6 +8,7 @@ is for working on it.
 ```sh
 cd tests && python3 -m unittest discover -s . -p 'test_*.py'
 scripts/validate-plugin.sh
+pyright
 python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-rules CHANGELOG.md
 ```
 
@@ -20,7 +21,9 @@ python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-ru
   and the hooks both import it, so a rule lives in one place. It uses the
   Python standard library only, YAML included (`yamlish.py`, a subset that
   reads back what it writes). A hook that cannot run lets the session carry
-  on.
+  on, so code the oldest supported Python cannot run fails silently: it
+  supports Python 3.9, the `python3` a Mac ships, and `pyright` and CI check
+  against it.
 - `plugin/skills/` holds skills that started in morzecrew/agent-skills. A
   change of general value is offered there too.
 - New logic carries its test. A bug fix carries the test that failed before it.

@@ -464,7 +464,7 @@ def run(root: Path, dry_run: bool = False) -> int:
             edits[rel] = new_body
     stats["relinked"] = len(edits)
 
-    print(f"{'would migrate' if dry_run else 'migrated'}: {stats["specs"]} specs ({stats['rows']} rows), "
+    print(f"{'would migrate' if dry_run else 'migrated'}: {stats['specs']} specs ({stats['rows']} rows), "
           f"{stats['phase_logs']} phase logs ({stats['entries']} entries; {stats['from']} rows linked to the proposal they answer), "
           f"{stats['other_files']} other files moved, {stats['relinked']} files elsewhere relinked")
     if dry_run:

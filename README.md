@@ -16,7 +16,8 @@ read them through `telltale render`.
 /plugin install telltale@telltale
 ```
 
-It needs `python3` and `git`; nothing else is installed. The `telltale` command
+It needs `python3` 3.9 or newer (the one macOS ships will do) and `git`;
+nothing else is installed. The `telltale` command
 is on the Bash tool's PATH while the plugin is enabled.
 
 ## Layout
