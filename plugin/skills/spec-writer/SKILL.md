@@ -78,7 +78,8 @@ Execution proposes rows in its phase log; the author answers each one.
 
 ```bash
 telltale pending 14                                   # proposals no row or decline has answered
-telltale row add 14 --grade ASSUMED --text "..." --from p2#3
+telltale row add 14 --from p2#3                       # the row as proposed: "ASSUMED: ..." is graded ASSUMED
+telltale row add 14 --grade ASSUMED --text "..." --from p2#4   # or as you would word it
 telltale row decline 14 --from p2#5 --why "..."
 telltale row amend 14 3 --text "..." --from p0#2 --why "..."   # an amendment answers too
 ```

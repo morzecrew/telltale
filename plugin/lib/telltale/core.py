@@ -255,11 +255,13 @@ def resolve(root: Path, spec_ref: str | None, phase_ref: str | None) -> tuple[Sp
     return get_spec(root, str(a.spec)), parse_phase(phase_ref) if phase_ref else a.phase
 
 
-def guard_rows(root: Path, spec: Spec) -> None:
+def guard_rows(root: Path, spec: Spec, owner: bool = False) -> None:
+    """A phase never edits its own spec; the owner may, to answer a halt without ending the phase."""
     a = active(root)
-    if a and a.spec == spec.number:
+    if a and a.spec == spec.number and not owner:
         raise TelltaleError(f"phase {a.phase} of spec {spec.number:04d} is active, and a phase never edits its spec: the change is "
-                            "an entry's --proposal. `telltale done` ends the phase; then answer the proposals")
+                            "an entry's --proposal. The owner can answer a halt while the phase stays active; anything else "
+                            "waits for `telltale done`")
 
 
 def has_plan(spec: Spec, phase: int) -> bool:
@@ -512,6 +514,15 @@ def answered(spec: Spec) -> dict[str, str]:
     return out
 
 
+PROPOSED = re.compile(r"^(LOCKED|ASSUMED|OPEN):\s*(.*)$", re.DOTALL)
+
+
+def proposed_row(text: str) -> tuple[str | None, str]:
+    """A proposal's grade, when it starts with one ("ASSUMED: ..."), and the row's text."""
+    m = PROPOSED.match(text.strip())
+    return (m.group(1), m.group(2).strip()) if m else (None, text.strip())
+
+
 def pending(spec: Spec) -> list[tuple[str, dict[str, Any]]]:
     taken = answered(spec)
     out = []
@@ -533,10 +544,19 @@ def evidence_problem(root: Path, evidence: str) -> str | None:
         return None if re.match(r"^`[^`]+`", ev) else "a command is written in backticks, with its output after it"
     m = EVIDENCE.match(ev)
     if not m:
+        if re.search(r"\s", ev):
+            return f"{ev[:60]!r} has spaces: a command goes in backticks with its output after it (`grep -n x f.py` 12: x), a path has none"
         return "evidence is a path, path:line, path:start-end, or a `command` and its output"
     p = root / m.group("path")
+    try:
+        p.resolve().relative_to(root.resolve())
+    except ValueError:
+        return (f"{m.group('path')} is outside this repository, and a path here names a file in it. Cite another repository "
+                "by command, pinned to a commit: `git -C ../repo show REV:path`, with the lines it prints")
     if not p.exists():
-        return f"{m.group('path')} does not exist"
+        name = Path(m.group("path")).name
+        near = [f for f in (git(root, "ls-files") or "").splitlines() if Path(f).name == name][:3]
+        return f"{m.group('path')} does not exist" + (f"; did you mean {' or '.join(near)}?" if near else "")
     if m.group("a"):
         if p.is_dir():
             return f"{m.group('path')} is a directory; a line needs a file"
@@ -562,35 +582,41 @@ def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, 
     choice = leaning(lean, options)
     if choice and kind == "resolved":
         raise TelltaleError("a close-out chose nothing: it takes no --option or --lean")
-    row = None if unlisted else spec.row(decision)
-    if not unlisted and row is None:
-        raise TelltaleError(f"spec {spec.number:04d} has no row {decision}. If no row covers this, it is --decision unlisted with a --proposal")
-    grade = "UNLISTED" if unlisted or row is None else str(row.get("grade") or "LOCKED")  # an ungraded row is treated as LOCKED
     if kind and kind not in KINDS:
         raise TelltaleError(f"--kind is one of {', '.join(KINDS)}")
+    problems = []  # every one at once, so a refused entry is fixed in one more try
+    row = None if unlisted else spec.row(decision)
+    if not unlisted and row is None:
+        problems.append(f"spec {spec.number:04d} has no row {decision}. If no row covers this, it is --decision unlisted with a --proposal")
+    grade = "UNLISTED" if unlisted or row is None else str(row.get("grade") or "LOCKED")  # an ungraded row is treated as LOCKED
+    legal: set[str] = set()
     if kind == "resolved":
         if cls:
-            raise TelltaleError("a close-out (--kind resolved) takes no --class: nothing diverged, so there is nothing to classify")
+            problems.append("a close-out (--kind resolved) takes no --class: nothing diverged, so there is nothing to classify")
         legal = {"decided", "departed"}
         action = action or "decided"
     elif kind == "blocked":
         legal, action = {"halted"}, action or "halted"
+    elif cls not in CLASSES:
+        problems.append(f"--class is one of {', '.join(CLASSES)}, on every entry but a --kind close-out: could this have been "
+                        "known before code existed?")
     else:
-        if cls not in CLASSES:
-            raise TelltaleError(f"--class is one of {', '.join(CLASSES)}: could this have been known before code existed?")
         legal = {ACTION_BY_GRADE[grade]}
         action = action or ACTION_BY_GRADE[grade]
-    if action not in legal:
-        raise TelltaleError(f"a {grade} row allows {' or '.join(sorted(legal))}, not {action}: drop --action, which the grade sets")
+    if legal and action not in legal:
+        problems.append(f"a {grade} row allows {' or '.join(sorted(legal))}, not {action}: drop --action, which the grade sets")
     if unlisted and not (proposal_text or "").strip():
-        raise TelltaleError("an unlisted decision owes a row: give --proposal, written as the row would read")
+        problems.append("an unlisted decision owes a row: give --proposal, written as the row would read")
     if not claim.strip():
-        raise TelltaleError("--claim: one sentence, what reality says that the decision does not")
+        problems.append("--claim: one sentence, what reality says that the decision does not")
     problem = evidence_problem(spec.root, evidence)
     if problem:
-        raise TelltaleError(f"--evidence: {problem}. A claim nobody can locate is discarded")
+        problems.append(f"--evidence: {problem}. A claim nobody can locate is discarded")
     if attempt < 1:
-        raise TelltaleError("--attempt counts from 1")
+        problems.append("--attempt counts from 1")
+    if problems:
+        raise TelltaleError(problems[0] if len(problems) == 1 else
+                            "nothing was logged; fix each of these and run it again:\n" + "\n".join(f"- {p}" for p in problems))
     who = writer(by)
     entry: dict[str, Any] = {"decision": "unlisted" if unlisted else as_id(row_id(decision)), "grade": grade}
     if cls:
@@ -607,9 +633,14 @@ def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, 
 
 
 def choices(spec: Spec, phase: int) -> list[tuple[str, dict[str, Any]]]:
-    """The entries where the writer chose on the owner's behalf: what it decided or departed to, and halts offering options."""
+    """The entries where the writer chose on the owner's behalf: what it decided or departed to, and halts offering options.
+
+    An entry whose proposal a row, an amendment or a decline answered is left out: the owner has settled it.
+    """
+    taken = answered(spec)
     return [(f"p{phase}#{e.get('n')}", e) for e in spec.log(phase)["entries"]
-            if "decision" in e and e.get("kind") != "resolved" and (e.get("action") in ("decided", "departed") or e.get("options"))]
+            if "decision" in e and e.get("kind") != "resolved" and (e.get("action") in ("decided", "departed") or e.get("options"))
+            and f"p{phase}#{e.get('n')}" not in taken]
 
 
 def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
