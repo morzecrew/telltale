@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -278,6 +279,53 @@ class Governs(Repo):
         self.assertIn("docs:\n  Spec 0001 row 3 (OPEN): The guide's order. Lean: by task. [docs/guide.md]", out)
         self.assertIn("src/store.py:", self.ok("rows", str(self.root / "src" / "store.py")))
         self.assertIn("is outside the repository", self.refused("rows", "/"))
+
+
+class OtherRepos(Repo):
+    """A phase whose code lives partly in another repository beside this one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        git_repo(Path(other.name))
+        (Path(other.name) / "images").mkdir()
+        (Path(other.name) / "images" / "x.go").write_text("a\nb\nc\n")
+        commit_all(Path(other.name), "first")
+        self.first = git(Path(other.name), "rev-parse", "--short", "HEAD").strip()
+        (Path(other.name) / "images" / "x.go").write_text("a\nb\nc\nnew line\n")
+        commit_all(Path(other.name), "second")
+        self.second = git(Path(other.name), "rev-parse", "--short", "HEAD").strip()
+        self.rel = os.path.relpath(other.name, self.root)
+
+    def entry(self, evidence: str) -> list[str]:
+        return ["log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", evidence]
+
+    def test_evidence_in_another_repository_is_pinned_to_a_commit(self) -> None:
+        self.ok(*self.entry(f"{self.rel}@{self.first}:images/x.go:2-3"))
+        self.ok(*self.entry(f"{self.rel}@{self.second}:images"))
+        refusals = {
+            "is not a commit": f"{self.rel}@main:images/x.go",
+            f"has no nope.go at {self.first}": f"{self.rel}@{self.first}:nope.go",
+            f"x.go at {self.first} has 3 lines; 4-4": f"{self.rel}@{self.first}:images/x.go:4",
+            "a line needs a file": f"{self.rel}@{self.first}:images:1",
+            "is not a git repository": f"{self.rel}/images@{self.first}:x.go",
+        }
+        for message, evidence in refusals.items():
+            with self.subTest(message=message):
+                self.assertIn(message, self.refused(*self.entry(evidence)))
+        self.assertEqual(len(self.log()), 2)
+
+    def test_review_reads_the_phases_change_in_another_repository_too(self) -> None:
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "x.go in the other repository")
+        brief = self.ok("review", "--also", f"{self.rel}@{self.second}", "--also", f"{self.rel}@{self.first}..{self.second}")
+        self.assertIn(f"After it, the phase's change in {self.rel}@{self.second}", brief)
+        packet = Path(re.search(r"The change itself: (\S+?),", brief).group(1)).read_text()  # type: ignore[union-attr]
+        self.assertIn(f"+++ {self.rel}/images/x.go\n", packet)
+        self.assertEqual(packet.count("+new line"), 2)
+        self.assertIn("write REPO@COMMIT", self.refused("review", "--also", "nothing"))
+        self.assertIn("has no commit or range", self.refused("review", "--also", f"{self.rel}@0000000"))
 
 
 class Phases(Repo):

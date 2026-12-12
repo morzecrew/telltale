@@ -24,8 +24,9 @@ skill's: load it first.
    `--lean`, carry on. A command that answers `STOP` ends the build: go to step 5.
 4. Subagents only for work split by file, each told which files are its own.
    They are given the rows and log for themselves.
-5. Run the tests the phase touches. Then `telltale review`: give the brief it
-   prints, as written, to a fresh subagent in the foreground, which compares the
+5. Run the tests the phase touches. Then `telltale review`, with `--also
+   ../other@COMMIT` for each commit the phase made in another repository. Give
+   the brief it prints, as written, to a fresh subagent in the foreground, which compares the
    change with the spec without your account of it, and wait for its report:
    while it runs, change nothing. Fix or log each finding the log does not
    hold, record the review with `telltale review --done "..."`, then `telltale

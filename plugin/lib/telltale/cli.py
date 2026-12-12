@@ -19,7 +19,8 @@ Running a phase (spec-log):
                                          code edits wait for a plan, and the spec is read-only until done
   telltale status                        the active phase, its entries, and files more than one agent edited
   telltale review [--done SUMMARY]       a brief for a fresh reviewer: the spec against everything the phase changed;
-                                         --done records what it found and what became of each finding
+                  [--also REPO@REV]...   --done records what it found and what became of each finding; --also adds
+                                         the phase's change in another repository (../other@1a2b3c4, or A..B)
   telltale done                          check the phase and end it; refused while its spec fails the check, or
                                          while a phase that changed files has recorded no review
   telltale log plan [NNNN pN] TEXT       the plan: files, the row behind each choice, what the spec leaves open
@@ -239,8 +240,8 @@ You review a change against its spec as someone who did not write it. Read and r
 
 The spec: {design} (the prose) and {rows} (the graded rows; `telltale show {n}` lists them).
 The change builds phase {phase}: read what the design's phasing gives phase {phase}.
-The change itself: {packet}, every file changed since the phase began (.telltale/ left out). Open the files
-where the diff is not enough.
+The change itself: {packet}, every file changed since the phase began (.telltale/ left out).{also} Open the
+files where the diff is not enough.
 
 Walk the design section by section, then the rows one by one, and list every place the build departs from the spec:
 - contradicts: does other than a row or the prose says
@@ -268,11 +269,14 @@ def cmd_review(root: Path, a: argparse.Namespace) -> int:
         n = core.add_note(spec, act.phase, a.done, key="review")
         print(f"review p{act.phase}#{n} in {spec.rel(spec.log_file(act.phase))}; next: telltale done")
         return 0
+    others = [core.other_change(root, also) for also in a.also or []]
     packet = core.state_dir(root) / "review" / f"p{act.phase}.diff"
     packet.parent.mkdir(parents=True, exist_ok=True)
-    packet.write_text(core.review_packet(root, act.base or core.merge_base(root) or "HEAD"))
+    packet.write_text("".join([core.review_packet(root, act.base or core.merge_base(root) or "HEAD"), *others]))
+    also = (f" After it, the phase's change in {', '.join(a.also)}: those paths start with the other repository's path "
+            "from here; open them there.") if a.also else ""
     print(REVIEW.format(design=spec.rel(spec.design), rows=spec.rel(spec.rows_file), n=spec.number, phase=act.phase,
-                        packet=packet), end="")
+                        packet=packet, also=also), end="")
     return 0
 
 
@@ -470,6 +474,8 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("done").set_defaults(fn=cmd_done)
     s = sub.add_parser("review")
     s.add_argument("--done", metavar="SUMMARY", help="record the review: what it found and what became of each finding")
+    s.add_argument("--also", action="append", metavar="REPO@REV",
+                   help="the phase's change in another repository, a commit or A..B, reviewed with this one's; repeat it")
     s.set_defaults(fn=cmd_review)
     s = sub.add_parser("audit")
     s.add_argument("spec", nargs="?")
