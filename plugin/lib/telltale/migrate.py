@@ -488,4 +488,6 @@ def run(root: Path, dry_run: bool = False) -> int:
                 d.rmdir()
     rep = core.check(root)
     print(f"telltale check after the move: {len(rep.problems)} problem(s)" + ("" if not rep.problems else "; first: " + rep.problems[0]))
+    print("next: telltale audit lists the specs with LOCKED rows. No migrated log checked them against the code as it "
+          "stands; a fresh subagent per spec does, and each contradiction waits in telltale pending")
     return 0

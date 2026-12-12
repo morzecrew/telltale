@@ -80,10 +80,12 @@ Execution proposes rows in its phase log; the author answers each one.
 telltale pending 14                                   # proposals no row or decline has answered
 telltale row add 14 --grade ASSUMED --text "..." --from p2#3
 telltale row decline 14 --from p2#5 --why "..."
+telltale row amend 14 3 --text "..." --from p0#2 --why "..."   # an amendment answers too
 ```
 
 - **An accepted row carries `--from`.** It is what makes the row credible: it was forced by contact with the code. `pending` matches on it exactly.
 - **Review what the builder chose for you.** `telltale done` lists every entry where the builder decided or departed on the owner's behalf, with what it passed over and its lean. To flip one, settle its row the other way (`row grade`, `row amend`, or a row answering its proposal).
+- **Audit the rows against the code once after a migration, and whenever code changed outside any phase.** `telltale audit` lists the specs with `LOCKED` rows; `telltale audit 14` prints a brief for one fresh subagent per spec, which reads and reports. Each contradiction that stands is logged in `p0`, the audit's log, and waits in `pending`: amend the row if the code is right, or decline the proposal and change the code. A builder shown the rows does not check them; a fresh reader asked only this question does.
 - **Rows are never removed or renumbered.** A reversed decision gets a new row naming the one it supersedes; the old row's text stays.
 - **Never amend the prose to match what was built.** A spec visibly out of date tells the reader to check; a quietly retrofitted one does not. What changed lives in the rows and the logs.
 - **Fold accepted rows in before the next phase starts.** A session given the updated spec answered 93% of phase questions correctly against 86% with the spec as first written, and the raw logs added nothing on top: the rows are how context carries forward.
