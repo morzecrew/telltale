@@ -84,8 +84,8 @@ telltale log add 14 p2 --decision 3 --class spec-gap \
 
 - `--decision` is the row's id, or `unlisted` (then `--proposal` is required).
 - `--claim` is one sentence: what reality says that the row does not. Not what you did about it.
-- `--evidence` must be locatable by someone else: `path`, `path:line`, `path:start-end`, or a backticked command followed by its output. The command checks a path exists and the lines are inside it.
-- `--proposal` is the row this proposes, written as the row would read. **State the value, not where to find it**: the literal default, the exact message, the bound.
+- `--evidence` must be locatable by someone else: `path`, `path:line`, `path:start-end`, or a backticked command followed by its output. The command checks a path exists and the lines are inside it. A file in another repository is cited by command, pinned to a commit: `` `git -C ../other show REV:path` `` and the lines it prints.
+- `--proposal` is the row this proposes, written as the row would read and starting with the grade you propose (`ASSUMED: ...`), so the author can accept it as written with `telltale row add NNNN --from pN#K`. **State the value, not where to find it**: the literal default, the exact message, the bound.
 - `--option` (repeat it) is an alternative you passed over and what it would cost; `--lean` is the one you took or would take. They are what lets the owner flip the choice later without the conversation: `telltale done` lists every decided and departed entry with them. On a halt they are the owner's menu; give them every time.
 - `--attempt N` when this is not the first attempt at the phase.
 

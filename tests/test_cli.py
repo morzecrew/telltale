@@ -92,6 +92,19 @@ class Writing(Repo):
                 self.assertIn(message, self.refused("log", "add", "1", "p1", *args))
         self.assertFalse((self.folder / "phases" / "p1.yaml").exists())
 
+    def test_a_refused_entry_names_every_problem_and_how_to_fix_the_evidence(self) -> None:
+        out = self.refused("log", "add", "1", "p1", "--decision", "unlisted", "--claim", " ", "--evidence", "grep -n x store.py")
+        for part in ("nothing was logged", "--class is one of", "owes a row", "--claim", "a command goes in backticks"):
+            self.assertIn(part, out)
+        (self.root.parent / "elsewhere.py").write_text("x\n")
+        self.addCleanup((self.root.parent / "elsewhere.py").unlink)
+        self.assertIn("outside this repository", self.refused("log", "add", "1", "p1", "--decision", "2", "--class", "discovery",
+                                                              "--claim", "c", "--evidence", "../elsewhere.py:1"))
+        git(self.root, "add", "src/store.py")
+        self.assertIn("did you mean src/store.py?", self.refused("log", "add", "1", "p1", "--decision", "2", "--class", "discovery",
+                                                                  "--claim", "c", "--evidence", "store.py:1"))
+        self.assertFalse((self.folder / "phases" / "p1.yaml").exists())
+
     def test_a_backticked_command_is_evidence(self) -> None:
         self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", "`pytest -q` — 3 failed")
 
@@ -110,6 +123,19 @@ class Rows(Repo):
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "Keys are prefixed by tenant.", "--from", "p1#1")
         self.assertIn("0 of 1", self.ok("pending", "1", "--check"))
         self.assertIn("already answered by row 3", self.refused("row", "decline", "1", "--from", "p1#1", "--why", "w"))
+
+    def test_a_row_can_be_taken_as_proposed(self) -> None:
+        self.ok("log", "add", "1", "p1", "--decision", "unlisted", "--class", "spec-gap", "--claim", "c", "--evidence", "README.md",
+                "--proposal", "ASSUMED: Keys are prefixed by tenant.")
+        self.ok("log", "add", "1", "p1", "--decision", "unlisted", "--class", "spec-gap", "--claim", "c", "--evidence", "README.md",
+                "--proposal", "Keys expire with the session.")
+        self.assertIn("give --grade and --text", self.refused("row", "add", "1", "--from", "p1#2"))
+        self.assertIn("row 3 added", self.ok("row", "add", "1", "--from", "p1#1", "--path", "src/**"))
+        self.assertIn("row 4 added", self.ok("row", "add", "1", "--from", "p1#2", "--grade", "OPEN"))
+        rows = yamlish.load((self.folder / "decisions.yaml").read_text())["decisions"]
+        self.assertEqual([(r["grade"], r["text"], r.get("from")) for r in rows[2:]],
+                         [("ASSUMED", "Keys are prefixed by tenant.", "p1#1"), ("OPEN", "Keys expire with the session.", "p1#2")])
+        self.assertIn("0 of 2", self.ok("pending", "1", "--check"))
 
     def test_a_decline_answers_too(self) -> None:
         self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "c", "--evidence", "README.md", "--proposal", "TTL 60.")
@@ -278,6 +304,23 @@ class Phases(Repo):
             self.assertIn("a phase never edits its spec", self.refused(*args))
         self.ok("done")
         self.ok("row", "add", "1", "--grade", "ASSUMED", "--text", "t")
+
+    def test_the_owner_answers_a_halt_while_the_phase_stays_active(self) -> None:
+        design = self.folder / "design.md"
+        design.write_text(design.read_text().replace("📝 Draft", "🚧 In progress"))
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "store.py")
+        halt = self.ok("log", "add", "--decision", "1", "--class", "spec-gap", "--claim", "no Redis here", "--evidence", "README.md",
+                       "--proposal", "LOCKED: Sessions live in Postgres.", "--option", "Postgres: one less service", "--lean", "Postgres")
+        self.assertIn("The phase stays active", halt)
+        self.assertIn("a phase never edits its spec", self.refused("row", "amend", "1", "1", "--text", "t", "--why", "w"))
+        self.assertIn("a phase never edits its spec", self.refused("row", "decline", "1", "--from", "p1#2", "--why", "w"))
+        self.ok("row", "amend", "1", "1", "--text", "Sessions live in Postgres.", "--from", "p1#2", "--why", "no Redis", "--owner")
+        self.assertIn("active: phase 1", self.ok("status"))
+        self.assertNotIn("p1#2", self.ok("status"))
+        done = self.ok("done")
+        self.assertNotIn("halted:", done)
+        self.assertNotIn("p1#2", done)
 
     def test_done_refuses_while_the_spec_fails_its_check(self) -> None:
         commit_all(self.root, "base")
