@@ -57,6 +57,13 @@ leaves them alone.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
    the author accepts one with `telltale row add 14 ... --from p2#3` or declines
    it with a reason. Rows are never removed or renumbered.
+4. **Audit**, after a migration or when code changed outside any phase:
+   `telltale audit 14` hands a fresh subagent one question, whether the code as
+   it stands holds each `LOCKED` row. Each contradiction it reports, once
+   confirmed, is logged in `p0`, the audit's log, as a proposal that `pending`
+   lists until the owner amends the row (`telltale row amend 14 2 ... --from
+   p0#1`) or declines the proposal and changes the code. `telltale audit` alone
+   lists the specs with `LOCKED` rows and when each was last audited.
 
 ## What runs on its own
 
@@ -76,7 +83,7 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 
 `telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
 `pending NNNN`, `render NNNN`, `rows PATH` (the rows that govern a file),
-`check [--base REF]`, `status`. A phase:
+`check [--base REF]`, `status`, `audit [NNNN] [--done SUMMARY]`. A phase:
 `start NNNN pN`, `log plan|add|note`, `review [--done SUMMARY]`, `done`. The design: `new`, `row
 add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
 entry numbers, and `--by` names the writer. `telltale migrate` moves a

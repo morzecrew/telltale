@@ -197,6 +197,36 @@ class Checks(Repo):
         self.assertEqual(self.problems("--base", base), [])
 
 
+class Audit(Repo):
+    def test_the_list_names_the_specs_with_locked_rows_and_the_brief_names_the_rows(self) -> None:
+        self.assertIn("0001    1 LOCKED  never audited", self.ok("audit"))
+        brief = self.ok("audit", "1")
+        self.assertIn("For every row graded LOCKED (rows 1)", brief)
+        self.assertIn("telltale log add 1 p0 --decision ROW", brief)
+
+    def test_a_contradiction_waits_in_pending_until_the_owner_amends_the_row(self) -> None:
+        out = self.ok("log", "add", "1", "p0", "--decision", "1", "--class", "drift", "--claim", "sessions are in Postgres",
+                      "--evidence", "src/store.py:2", "--proposal", "Sessions live in Postgres.")
+        self.assertIn("logged p0#1", out)
+        self.assertNotIn("STOP", out)
+        self.assertIn("audit log of spec 0001", (self.folder / "phases" / "p0.yaml").read_text())
+        self.assertIn("p0#1", self.ok("pending", "1"))
+        self.assertIn("for the owner: p0#1", self.ok("audit", "1", "--done", "1 LOCKED row: 1 contradicts (p0#1)"))
+        self.assertIn("audited 2", self.ok("audit"))
+        self.ok("row", "amend", "1", "1", "--text", "Sessions live in Postgres.", "--from", "p0#1", "--why", "the code is right", "--owner")
+        self.assertIn("0 of 1 proposal(s) not answered", self.ok("pending", "1"))
+        self.assertIn("already answered by an amendment of row 1",
+                      self.refused("row", "amend", "1", "1", "--text", "x", "--from", "p0#1", "--why", "w", "--owner"))
+        rendered = self.ok("render", "1")
+        self.assertIn("## Audit log (p0)", rendered)
+        self.assertIn("answering p0#1", rendered)
+        self.assertEqual(telltale(self.root, "check").returncode, 0)
+
+    def test_p0_is_the_audits_log_and_never_a_phase(self) -> None:
+        self.assertIn("p0 is the audit's log", self.refused("start", "1", "p0"))
+        self.assertIn("name the spec", self.refused("audit", "--done", "x"))
+
+
 class Reading(Repo):
     def test_show_list_and_render(self) -> None:
         self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "drift", "--claim", "built 60", "--evidence", "README.md")

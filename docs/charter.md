@@ -28,7 +28,10 @@ telltale does:
    phase's whole diff with the spec.
 3. Reconciliation: listing what the logs proposed that the spec has not
    answered, and the choices a phase made on the owner's behalf with the
-   options it passed over, and the rules for answering both.
+   options it passed over, and the rules for answering both. Outside any
+   phase, an audit of the code as it stands against each `LOCKED` row, by a
+   fresh subagent per spec, whose contradictions are logged as proposals
+   for the owner.
 4. Checks on all three, run by hooks as the session writes and by CI, and a
    Markdown rendering of all three for people.
 
@@ -38,9 +41,9 @@ telltale does not:
    does the work, and telltale informs and constrains it.
 2. Run model loops. No generated sabotage, no review rounds and no approval
    queue: a builder short of a halt decides and logs, and the owner reviews
-   the choices afterwards. The one review a phase gets is a single pass: the
-   reviewer reports and edits nothing, the builder fixes or logs each
-   finding, and nothing reviews the result again.
+   the choices afterwards. The one review a phase gets, and an audit, are
+   single passes: the reviewer or auditor reports and edits nothing, the
+   session fixes or logs each finding, and nothing reviews the result again.
 3. Judge behaviour. Whether the code is right is for its tests; telltale's
    earlier log-trace checks were measured and removed (see below).
 4. Index or navigate code. Code-intelligence tools do that.
@@ -101,6 +104,17 @@ Two engines of ours spent measurement budget on machinery before evidence:
   fresh subagent reading the phase's diff against the spec before `done`
   brought it to 6%, at 1.6 times the cost. Eight runs are not significant,
   and that reviewer works much as the grader does.
+- Showing a builder the rows does not make it check them; a fresh subagent
+  asked one narrow question does. On a phase whose code already contradicted
+  a `LOCKED` row, putting the rows in front of each file a session first read
+  caught the conflict in 2 of 3 runs against 1 of 3 without, at 18% more
+  cost, and one run read the row and closed it as holding. A fresh subagent
+  asked only whether the code as it stands holds each `LOCKED` row found it
+  in 3 of 3 runs, and in 3 of 3 again with every comment and test that
+  disclosed it removed, at $0.15 to $0.23 a spec. Over one repository's 57
+  specs with `LOCKED` rows (263 rows, $14.38), 8 of the 10 contradictions it
+  reported were real, 2 of those allowed by a later spec's row nobody carried
+  back. What it missed was not measured.
 
 ## Roadmap
 

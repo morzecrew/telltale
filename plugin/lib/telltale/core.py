@@ -3,6 +3,7 @@
     .telltale/specs/NNNN-slug/design.md        the prose; edited by hand
     .telltale/specs/NNNN-slug/decisions.yaml   the rows; written by `telltale row`
     .telltale/specs/NNNN-slug/phases/pN.yaml   phase N's log; written by `telltale log`
+    .telltale/specs/NNNN-slug/phases/p0.yaml   the audit's log: what the code contradicts, found outside any phase
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ KINDS = ("contradicted", "departed", "resolved", "blocked")
 ACTION_BY_GRADE = {"LOCKED": "halted", "ASSUMED": "departed", "OPEN": "decided", "UNLISTED": "decided"}
 INSTANT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 FROM = re.compile(r"^p(\d+)#(\d+)$")
+AUDIT = 0  # the phase number of the audit's log: findings `telltale audit` makes outside any phase
 H1 = re.compile(r"^# (?:Spec|RFC) (\d{4})\s*(?:—|–|-|:)\s*(.+)$")
 POINTER = "The decision rows are in [decisions.yaml](decisions.yaml)."
 
@@ -171,6 +173,10 @@ def rows_header(number: int) -> str:
 
 def log_header(number: int, phase: int) -> str:
     """The first lines of a phase log, for an agent that meets the file without the plugin or its skills."""
+    if phase == AUDIT:
+        return (f"# telltale: the audit log of spec {number:04d}: rows the code contradicted when audited outside any phase\n"
+                "# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the\n"
+                "# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.\n")
     return (f"# telltale: the log of phase {phase} of spec {number:04d}: each departure, choice and close-out, in order.\n"
             "# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin\n"
             "# github.com/morzecrew/telltale); never edit this file by hand.\n")
@@ -264,6 +270,11 @@ def has_review(spec: Spec, phase: int) -> bool:
     return any("review" in e for e in spec.log(phase)["entries"])
 
 
+def audited(spec: Spec) -> str | None:
+    """When the spec was last audited against the code, if ever."""
+    return next((str(e.get("at")) for e in reversed(spec.log(AUDIT)["entries"]) if "audit" in e), None)
+
+
 def review_packet(root: Path, base: str) -> str:
     """The change since `base` as one diff a reviewer reads: tracked files diffed, new files whole, .telltale/ left out."""
     text = git(root, "diff", base, "--", ".", ":(exclude).telltale") or ""
@@ -326,9 +337,10 @@ def governing(root: Path, rel: str, under: bool = False) -> list[tuple[Spec, dic
 
 
 def parse_phase(ref: str) -> int:
+    """p1, p2, ...; p0 is the audit's log."""
     m = re.fullmatch(r"[pP]?(\d+)", ref.strip())
-    if not m or int(m.group(1)) < 1:
-        raise TelltaleError(f"{ref!r} is not a phase (p1, p2, ...)")
+    if not m:
+        raise TelltaleError(f"{ref!r} is not a phase (p1, p2, ...; p0 is the audit's log)")
     return int(m.group(1))
 
 
@@ -403,8 +415,12 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
 
 
 def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = None, text: str | None = None,
-               paths: list[str] | None = None, lean: str | None = None, options: list[str] | None = None) -> None:
-    """Change a row with history saying why. Grading an OPEN row settles it: its options and lean go to the history."""
+               paths: list[str] | None = None, lean: str | None = None, options: list[str] | None = None,
+               source: str | None = None) -> None:
+    """Change a row with history saying why. Grading an OPEN row settles it: its options and lean go to the history.
+
+    `source` names the entry whose proposal the change answers, as `--from` does for a new row.
+    """
     data = spec.rows()
     row = next((r for r in data["decisions"] if row_id(r.get("id")) == row_id(rid)), None)
     if row is None:
@@ -423,13 +439,19 @@ def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = 
         choice = leaning(lean if lean is not None else row.get("lean"), options if options is not None else row.get("options"))
     if owner_needed(spec, row, grade) and not owner:
         raise TelltaleError(f"row {rid} is or becomes LOCKED: changing it is the owner's act. Log a halted entry and ask the owner")
+    if source:
+        proposal(spec, source)
+        taken = answered(spec)
+        if source in taken:
+            raise TelltaleError(f"{source} is already answered by {taken[source]}; nothing to do (telltale pending {spec.number} lists what is open)")
     stamp = now()
     history = row.setdefault("history", [])
 
     def put(name: str, value: Any) -> None:
         if value == row.get(name):
             return
-        history.append({"at": stamp, "field": name, "was": row.get(name, [] if name in ("paths", "options") else ""), "why": why.strip()})
+        history.append({"at": stamp, "field": name, "was": row.get(name, [] if name in ("paths", "options") else ""), "why": why.strip(),
+                        **({"from": source} if source else {})})
         if value is None:
             row.pop(name)
         else:
@@ -482,6 +504,9 @@ def answered(spec: Spec) -> dict[str, str]:
     for r in data["decisions"]:
         if r.get("from"):
             out[str(r["from"])] = f"row {r.get('id')}"
+        for h in r.get("history", []):
+            if h.get("from"):
+                out[str(h["from"])] = f"an amendment of row {r.get('id')}"
     for d in data.get("declined", []):
         out[str(d.get("from"))] = "a decline"
     return out
@@ -650,7 +675,8 @@ def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
             rep.add(where, f"row {rid}: {problem}")
         elif ("options" in r or "lean" in r) and g != "OPEN":
             rep.add(where, f"row {rid} is {g} and still carries options or a lean; {SETTLED}")
-    for src in [r["from"] for r in data["decisions"] if r.get("from")] + [d.get("from") for d in data.get("declined", [])]:
+    amended = [h["from"] for r in data["decisions"] for h in r.get("history", []) if h.get("from")]
+    for src in [r["from"] for r in data["decisions"] if r.get("from")] + amended + [d.get("from") for d in data.get("declined", [])]:
         try:
             proposal(spec, str(src))
         except TelltaleError as e:
@@ -683,7 +709,7 @@ def check_log(spec: Spec, phase: int, rows: dict[str, Any] | None, rep: Report) 
         at = f"{where}#{i}"
         if e.get("n") != i:
             rep.add(at, f"entry numbers run 1, 2, 3 in order; found {e.get('n')!r}")
-        if "note" in e or "plan" in e or "review" in e:
+        if "note" in e or "plan" in e or "review" in e or "audit" in e:
             continue
         if migrated:
             continue
@@ -877,7 +903,8 @@ def rows_md(spec: Spec) -> str:
         if r.get("from"):
             text += f" Proposed by execution, phase log {r['from']}."
         for h in r.get("history", []):
-            text += f" (Until {h.get('at')}, {h.get('field')} was {h.get('was')!s}: {h.get('why')})"
+            answering = f", answering {h['from']}" if h.get("from") else ""
+            text += f" (Until {h.get('at')}, {h.get('field')} was {h.get('was')!s}{answering}: {h.get('why')})"
         grade = f"`{r['grade']}`" if r.get("grade") else ""
         out.append(f"| {cell(r.get('id'))} | {grade} | {cell(text)} |" + "".join(f" {cell(r.get(k, ''))} |" for k in extra))
     for d in data.get("declined", []):
@@ -890,6 +917,8 @@ def entry_md(e: dict[str, Any]) -> str:
         return f"**{e.get('n')}. Plan**{', by ' + str(e['by']) if e.get('by') else ''}: {e['plan']}"
     if "review" in e:
         return f"**{e.get('n')}. Review**: {e['review']}"
+    if "audit" in e:
+        return f"**{e.get('n')}. Audit**, {e.get('at')}: {e['audit']}"
     if "note" in e:
         return f"**{e.get('n')}.** {e['note']}" if not str(e["note"]).startswith(("#", "```", "|", "-")) else str(e["note"])
     head = f"**{e.get('n')}. Decision {e.get('decision')} ({e.get('grade')}), {e.get('action')}**"
@@ -913,5 +942,6 @@ def render(spec: Spec) -> str:
     for p in spec.phases():
         entries = spec.log(p)["entries"]
         drift = sum(1 for e in entries if e.get("class") == "drift")
-        text = text.rstrip("\n") + f"\n\n## Phase {p} log\n\nDrift count: {drift}.\n\n" + "\n\n".join(entry_md(e) for e in entries) + "\n"
+        title = "Audit log (p0)" if p == AUDIT else f"Phase {p} log"
+        text = text.rstrip("\n") + f"\n\n## {title}\n\nDrift count: {drift}.\n\n" + "\n\n".join(entry_md(e) for e in entries) + "\n"
     return text

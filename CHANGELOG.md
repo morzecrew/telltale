@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `telltale audit` checks the code as it stands against each `LOCKED` row,
+  outside any phase: once after `telltale migrate`, and whenever code changed
+  with no phase. Each contradiction a fresh subagent finds is logged in `p0`,
+  the spec's audit log, and waits in `telltale pending` for the owner.
+
+- `telltale row amend --from pN#K` answers a proposal by amending the row it
+  is about, so `pending` stops listing it.
+
 - `decisions.yaml` and each new phase log open with a comment that names the
   `telltale` command that writes them and what each grade asks. An agent
   without the plugin reads the files right and leaves them alone, where before

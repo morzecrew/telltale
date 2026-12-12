@@ -8,6 +8,12 @@ Reading:
   telltale rows PATH...                  the rows, across every spec, that govern each file or directory
   telltale check [NNNN...] [--base REF]  the rules; with --base, also append-only and silence
 
+Auditing the code as it stands (outside any phase):
+  telltale audit                         the specs with LOCKED rows, and when each was last audited
+  telltale audit NNNN [--done SUMMARY]   a brief for a fresh auditor: does the code hold each LOCKED row?
+                                         Each contradiction is logged in p0, the audit's log, as a proposal;
+                                         --done records the audit
+
 Running a phase (spec-log):
   telltale start NNNN pN                 make it the active phase: the commands below may then omit NNNN pN,
                                          code edits wait for a plan, and the spec is read-only until done
@@ -26,7 +32,7 @@ Writing the design (spec-writer):
   telltale new TITLE
   telltale row add NNNN --grade G --text T [--path GLOB]... [--from pN#K] [--option ALT]... [--lean ALT]
   telltale row grade NNNN ROW G --why W
-  telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] --why W
+  telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] [--from pN#K] --why W
   telltale row decline NNNN --from pN#K --why W
   telltale migrate [--dry-run]           Markdown RFCs (rfcs/*.md, logs/*.md) into .telltale/specs/
 
@@ -111,7 +117,8 @@ def cmd_pending(root: Path, a: argparse.Namespace) -> int:
     for handle, e in waiting:
         print(f"  {handle}  decision {e.get('decision')} ({e.get('action')}, {e.get('at', 'no instant')}): {first_line(e['proposal'], 140)}")
     if waiting:
-        print("answer each: telltale row add NNNN --grade G --text T --from pN#K, or telltale row decline NNNN --from pN#K --why W")
+        print("answer each: telltale row add NNNN --grade G --text T --from pN#K, telltale row amend NNNN ROW ... --from pN#K "
+              "--why W, or telltale row decline NNNN --from pN#K --why W")
     return 2 if a.check and waiting else 0
 
 
@@ -167,6 +174,8 @@ def cmd_new(root: Path, a: argparse.Namespace) -> int:
 def cmd_start(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
     phase = core.parse_phase(a.phase)
+    if phase == core.AUDIT:
+        raise TelltaleError("p0 is the audit's log, not a phase: phases count from p1 (telltale audit writes p0)")
     was = core.active(root)
     core.start_phase(root, spec, phase)
     if was and (was.spec, was.phase) != (spec.number, phase):
@@ -265,6 +274,68 @@ def cmd_review(root: Path, a: argparse.Namespace) -> int:
     return 0
 
 
+AUDIT = """\
+Give the brief between the lines, as written, to a fresh subagent (a general-purpose agent), and wait for its report.
+It must not hear what you know of the code, or it checks your account instead of the code. Briefs for several specs
+can go to several subagents at once: they only read.
+----
+Audit spec {n:04d} against the code as it stands now. The spec is in {folder}/; its rows are in {rows}
+(`telltale show {n}` lists them). Some of its phases may be built and some not.
+
+For every row graded LOCKED (rows {ids}), find the code that implements it, if any, and decide whether that code
+holds the row. A row a later spec replaced is not a contradiction: say superseded and name that spec. Read code; edit
+nothing, and run nothing that writes.
+
+Answer one line per LOCKED row:
+ROW | holds, contradicts, superseded, or not built yet | for contradicts: path:line, a short quote of the code, and
+the words of the row it contradicts
+----
+Then, for each contradicts: open the file at that line and confirm the code does what the report says; drop the
+finding if it does not. Log each one that stands, in p0, the audit's log:
+  telltale log add {n} p0 --decision ROW --class drift --claim "what the code does" --evidence path:line \\
+    --proposal "the row as it would read if the code is right"
+Last: telltale audit {n} --done "{k} LOCKED rows: H hold, B not built, S superseded (by spec ..), C contradict (p0#..)".
+Each contradiction waits in telltale pending {n} for the owner: if the code is right, amend the row
+(telltale row amend {n} ROW --text ... --from p0#K --why ...); if the row stands, decline the proposal
+(telltale row decline {n} --from p0#K --why ...) and change the code.
+"""
+
+
+def locked_ids(spec: core.Spec) -> list[str]:
+    return [core.row_id(r.get("id")) for r in spec.rows()["decisions"] if r.get("grade") == "LOCKED"]
+
+
+def cmd_audit(root: Path, a: argparse.Namespace) -> int:
+    if a.spec is None:
+        if a.done is not None:
+            raise TelltaleError("name the spec the audit was of: telltale audit NNNN --done SUMMARY")
+        found = [(s, locked_ids(s)) for s in core.all_specs(root)]
+        found = [(s, ids) for s, ids in found if ids]
+        if not found:
+            print("no spec has a LOCKED row; there is nothing to audit")
+            return 0
+        for s, ids in found:
+            print(f"{s.number:04d}  {len(ids):>3} LOCKED  {'audited ' + str(core.audited(s)) if core.audited(s) else 'never audited'}  {s.title()}")
+        print(f"telltale audit NNNN prints the brief for one spec: one fresh subagent per spec, {len(found)} in all; "
+              "several can run at once")
+        return 0
+    spec = core.get_spec(root, a.spec)
+    if a.done is not None:
+        n = core.add_note(spec, core.AUDIT, a.done, key="audit")
+        waiting = [h for h, _ in core.pending(spec) if h.startswith("p0#")]
+        print(f"audit p0#{n} in {spec.rel(spec.log_file(core.AUDIT))}")
+        if waiting:
+            print(f"for the owner: {', '.join(waiting)} (telltale pending {spec.number})")
+        return 0
+    ids = locked_ids(spec)
+    if not ids:
+        print(f"spec {spec.number:04d} has no LOCKED row; there is nothing to audit")
+        return 0
+    print(AUDIT.format(n=spec.number, folder=spec.rel(spec.path), rows=spec.rel(spec.rows_file), ids=", ".join(ids), k=len(ids)),
+          end="")
+    return 0
+
+
 def cmd_done(root: Path, a: argparse.Namespace) -> int:
     act = core.active(root)
     if act is None:
@@ -304,7 +375,9 @@ def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
     n, e = core.add_entry(spec, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action, a.by,
                             a.option, a.lean)
     print(f"logged p{phase}#{n} in {spec.rel(spec.log_file(phase))}: decision {e['decision']} ({e['grade']}), {e['action']}")
-    if e["action"] == "halted":
+    if phase == core.AUDIT:
+        print(f"The owner answers it: telltale pending {spec.number} lists it until the row is amended or the proposal declined.")
+    elif e["action"] == "halted":
         offer = f" Options: {'; '.join(e['options'])}." if e.get("options") else " Give the owner the options with --option and your --lean next time."
         print(f"STOP. Row {e['decision']} is {e['grade']}: do not build around it. Tell the owner: "
               f"halted on {e['decision']} ({e['grade']}): {e['claim']} — entry p{phase}#{n}, needs a human decision.{offer}")
@@ -346,8 +419,8 @@ def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
     core.guard_rows(root, spec)
     if a.text is None and a.path is None and a.option is None and a.lean is None:
         raise TelltaleError("amend what? --text, --path, --option, --lean")
-    core.change_row(spec, a.row, a.why, a.owner, text=a.text, paths=a.path, lean=a.lean, options=a.option)
-    print(f"row {a.row} amended; the history keeps what it was")
+    core.change_row(spec, a.row, a.why, a.owner, text=a.text, paths=a.path, lean=a.lean, options=a.option, source=a.source)
+    print(f"row {a.row} amended{f', answering {a.source}' if a.source else ''}; the history keeps what it was")
     return 0
 
 
@@ -386,6 +459,10 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("review")
     s.add_argument("--done", metavar="SUMMARY", help="record the review: what it found and what became of each finding")
     s.set_defaults(fn=cmd_review)
+    s = sub.add_parser("audit")
+    s.add_argument("spec", nargs="?")
+    s.add_argument("--done", metavar="SUMMARY", help="record the audit: rows that hold, are not built, superseded, contradicted")
+    s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("show")
     s.add_argument("spec")
     s.add_argument("what", nargs="?")
@@ -454,6 +531,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("row")
     s.add_argument("--text")
     s.add_argument("--path", action="append")
+    s.add_argument("--from", dest="source", help="the entry whose proposal the change answers, pN#K")
     s.add_argument("--why", required=True)
     s.add_argument("--owner", action="store_true", help=argparse.SUPPRESS)
     choice_args(s)
