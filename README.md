@@ -94,7 +94,8 @@ add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
 entry numbers, and `--by` names the writer. `telltale migrate` moves a
 repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
 (`logs/rfc-NNNN-pN.md`) into `.telltale/specs/`, word for word, rewriting links
-across the tree.
+across the tree; `telltale migrate --from torve` moves torve's YAML specs, rows
+kept under their numbers.
 
 ## Why this shape
 

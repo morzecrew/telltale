@@ -96,7 +96,7 @@ telltale row amend 14 3 --text "..." --from p0#2 --why "..."   # an amendment an
 ## References
 
 - `references/authoring.md` — the sections, and how the prose behaves
-- `references/workflows.md` — create, update, reconcile, migrate from Markdown RFCs
+- `references/workflows.md` — create, update, reconcile, migrate from Markdown RFCs or torve
 
 ## Related skills
 
