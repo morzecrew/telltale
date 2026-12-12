@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A session's `telltale ... --owner` call goes to the owner's permission prompt instead of being refused, so the owner approves their act instead of pasting it. Where nobody is asked (`bypassPermissions`, `dontAsk`, or an unknown mode), it is still refused.
+
 - The owner can answer a halt while its phase stays active: `row amend`, `row grade`, `row add` and `row decline` with `--owner` no longer wait for `telltale done`. The session's own row changes still do.
 
 - A refused `telltale log add` lists every problem at once, and says how to fix the evidence: a command in backticks, the tracked file a bare name may mean.

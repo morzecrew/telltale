@@ -117,7 +117,9 @@ unfinished phase is the correct outcome. Say it plainly:
 
 Not "I went ahead with Postgres sessions since Redis wasn't available, let me
 know if you want it changed." That is a flip wearing a disclaimer. Changing a
-`LOCKED` row is the owner's act; the command will not do it for you.
+`LOCKED` row is the owner's act; the command will not do it for you. When the
+owner tells you to run their answer, run it with `--owner`: the call waits on
+their permission prompt, and their approval is the act.
 
 ## Class answers one question: could this have been known before code existed?
 
