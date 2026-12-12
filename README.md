@@ -55,8 +55,10 @@ leaves them alone.
    lists every choice made on the owner's behalf, for the owner to flip any of
    them.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
-   the author accepts one with `telltale row add 14 ... --from p2#3` or declines
-   it with a reason. Rows are never removed or renumbered.
+   the author accepts one as written with `telltale row add 14 --from p2#3` or
+   declines it with a reason. Rows are never removed or renumbered. A halt
+   waits for the owner, not for the phase to end: their `row amend ... --from`
+   answers it while the phase stays active.
 4. **Audit**, after a migration or when code changed outside any phase:
    `telltale audit 14` hands a fresh subagent one question, whether the code as
    it stands holds each `LOCKED` row. Each contradiction it reports, once

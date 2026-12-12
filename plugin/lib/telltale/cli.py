@@ -31,6 +31,8 @@ Running a phase (spec-log):
 Writing the design (spec-writer):
   telltale new TITLE
   telltale row add NNNN --grade G --text T [--path GLOB]... [--from pN#K] [--option ALT]... [--lean ALT]
+  telltale row add NNNN --from pN#K [--grade G] [--path GLOB]...
+                                         the row as the proposal reads, graded as it starts ("ASSUMED: ...")
   telltale row grade NNNN ROW G --why W
   telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] [--from pN#K] --why W
   telltale row decline NNNN --from pN#K --why W
@@ -117,8 +119,8 @@ def cmd_pending(root: Path, a: argparse.Namespace) -> int:
     for handle, e in waiting:
         print(f"  {handle}  decision {e.get('decision')} ({e.get('action')}, {e.get('at', 'no instant')}): {first_line(e['proposal'], 140)}")
     if waiting:
-        print("answer each: telltale row add NNNN --grade G --text T --from pN#K, telltale row amend NNNN ROW ... --from pN#K "
-              "--why W, or telltale row decline NNNN --from pN#K --why W")
+        print("answer each: telltale row add NNNN --from pN#K (the row as proposed; --grade and --text override it), "
+              "telltale row amend NNNN ROW ... --from pN#K --why W, or telltale row decline NNNN --from pN#K --why W")
     return 2 if a.check and waiting else 0
 
 
@@ -356,7 +358,8 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
         return 2
     core.end_phase(root)
     entries = spec.log(act.phase)["entries"]
-    halted = [f"p{act.phase}#{e['n']}" for e in entries if e.get("action") == "halted"]
+    taken = core.answered(spec)
+    halted = [h for h in (f"p{act.phase}#{e['n']}" for e in entries if e.get("action") == "halted") if h not in taken]
     waiting = [h for h, _ in core.pending(spec) if h.startswith(f"p{act.phase}#")]
     print(f"done: phase {act.phase} of spec {spec.number:04d}, {len(entries)} entries")
     if halted:
@@ -380,7 +383,9 @@ def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
     elif e["action"] == "halted":
         offer = f" Options: {'; '.join(e['options'])}." if e.get("options") else " Give the owner the options with --option and your --lean next time."
         print(f"STOP. Row {e['decision']} is {e['grade']}: do not build around it. Tell the owner: "
-              f"halted on {e['decision']} ({e['grade']}): {e['claim']} — entry p{phase}#{n}, needs a human decision.{offer}")
+              f"halted on {e['decision']} ({e['grade']}): {e['claim']} — entry p{phase}#{n}, needs a human decision.{offer} "
+              f"The phase stays active: once the owner has answered (row amend ... --from p{phase}#{n}, or a decline), "
+              f"read the rows again (telltale show {spec.number}) and carry on.")
     elif e["decision"] == "unlisted":
         print("The proposal waits for the author: telltale pending lists it until a row or a decline answers it.")
     return 0
@@ -400,15 +405,22 @@ def cmd_log_note(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_add(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
-    core.guard_rows(root, spec)
-    rid = core.add_row(spec, a.grade, a.text, a.path or [], a.source, a.owner, a.lean, a.option)
+    core.guard_rows(root, spec, a.owner)
+    grade, text = a.grade, a.text
+    if a.source and (grade is None or text is None):
+        g, t = core.proposed_row(str(core.proposal(spec, a.source)["proposal"]))
+        grade, text = grade or g, t if text is None else text
+    if grade is None or text is None:
+        raise TelltaleError("give --grade and --text, or --from pN#K to take them from that entry's proposal "
+                            "(its grade when it starts with one, as in 'ASSUMED: ...')")
+    rid = core.add_row(spec, grade, text, a.path or [], a.source, a.owner, a.lean, a.option)
     print(f"row {rid} added to {spec.rel(spec.rows_file)}{f', answering {a.source}' if a.source else ''}")
     return 0
 
 
 def cmd_row_grade(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
-    core.guard_rows(root, spec)
+    core.guard_rows(root, spec, a.owner)
     core.change_row(spec, a.row, a.why, a.owner, grade=a.grade)
     print(f"row {a.row} is {a.grade.upper()}; the history keeps what it was")
     return 0
@@ -416,7 +428,7 @@ def cmd_row_grade(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
-    core.guard_rows(root, spec)
+    core.guard_rows(root, spec, a.owner)
     if a.text is None and a.path is None and a.option is None and a.lean is None:
         raise TelltaleError("amend what? --text, --path, --option, --lean")
     core.change_row(spec, a.row, a.why, a.owner, text=a.text, paths=a.path, lean=a.lean, options=a.option, source=a.source)
@@ -426,7 +438,7 @@ def cmd_row_amend(root: Path, a: argparse.Namespace) -> int:
 
 def cmd_row_decline(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
-    core.guard_rows(root, spec)
+    core.guard_rows(root, spec, a.owner)
     core.decline(spec, a.source, a.why)
     print(f"{a.source} declined in {spec.rel(spec.rows_file)}")
     return 0
@@ -512,8 +524,8 @@ def parser() -> argparse.ArgumentParser:
     row = sub.add_parser("row").add_subparsers(dest="rowcmd", required=True)
     s = row.add_parser("add")
     s.add_argument("spec")
-    s.add_argument("--grade", required=True)
-    s.add_argument("--text", required=True)
+    s.add_argument("--grade", help="with --from, defaults to the grade the proposal starts with")
+    s.add_argument("--text", help="with --from, defaults to the proposal")
     s.add_argument("--path", action="append")
     s.add_argument("--from", dest="source")
     s.add_argument("--owner", action="store_true", help=argparse.SUPPRESS)
@@ -540,6 +552,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("spec")
     s.add_argument("--from", dest="source", required=True)
     s.add_argument("--why", required=True)
+    s.add_argument("--owner", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_row_decline)
     return p
 
