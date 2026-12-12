@@ -116,6 +116,14 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.decision(done), "deny")  # the switch anywhere in a telltale call is refused, quoted or not
         self.assertIsNone(self.decision(hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": "ls --owner"}})))
 
+    def test_the_owner_switch_goes_to_the_prompt_only_where_a_person_answers_it(self) -> None:
+        command = {"command": "telltale row amend 1 1 --text t --why w --owner"}
+        for mode, decision in (("default", "ask"), ("acceptEdits", "ask"), ("auto", "ask"), ("bypassPermissions", "deny"),
+                               ("dontAsk", "deny"), ("", "deny")):
+            with self.subTest(mode=mode):
+                done = hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": command, "permission_mode": mode})
+                self.assertEqual(self.decision(done), decision)
+
     def test_post_edit_returns_a_design_problem_with_exit_2(self) -> None:
         design = self.folder / "design.md"
         design.write_text(design.read_text().replace("# Spec 0001", "# Spec 0009"))

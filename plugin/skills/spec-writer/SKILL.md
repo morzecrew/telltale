@@ -49,7 +49,9 @@ command decides. Section anatomy and prose style:
 **Grade honestly — most rows are `ASSUMED`.** `LOCKED` is not a way of saying "I
 mean it". Routine halts get waved through, which costs the one signal the grade
 exists to send. Once a spec is past Draft, adding, regrading or amending a
-`LOCKED` row is the owner's act; the command refuses it from a session.
+`LOCKED` row is the owner's act; the command refuses it from a session, and
+`--owner` goes to the owner's permission prompt, or is refused where nobody is
+asked.
 
 **`OPEN` is not the same as leaving a row out.** An absent row records nothing:
 the question still gets answered, by whoever reaches it first, invisibly.

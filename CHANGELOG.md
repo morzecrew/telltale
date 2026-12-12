@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- ...
+- A session's `telltale ... --owner` call goes to the owner's permission prompt instead of being refused, so the owner approves their act instead of pasting it. Where nobody is asked (`bypassPermissions`, `dontAsk`, or an unknown mode), it is still refused.
 
 ### Deprecated
 

@@ -7,8 +7,9 @@
                               plan is logged and edits to the phase's own design.md; otherwise, the
                               first time a session or subagent edits a file a row governs, put the row
                               in front of it
-  telltale.py pre-bash        PreToolUse on Bash: refuse `telltale ... --owner`, the owner's own switch;
-                              note when the command starts
+  telltale.py pre-bash        PreToolUse on Bash: `telltale ... --owner`, the owner's own switch, goes to the
+                              permission prompt where a person answers it, and is refused elsewhere; note
+                              when the command starts
   telltale.py post-bash       PostToolUse and PostToolUseFailure on Bash: the files the command wrote get what an edit gets
                               (row context, the touch record), and code written before the plan is
                               sent back
@@ -40,6 +41,9 @@ from telltale import core
 BIN = Path(__file__).resolve().parent.parent / "bin" / "telltale"
 OWNER = re.compile(r"\btelltale\b[^\n;&|]*\s--owner\b")
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"}
+# The modes in which a hook's "ask" reaches a person: auto mode sends it to the prompt, not the classifier. Elsewhere
+# (bypassPermissions, dontAsk, a mode this list does not know) nobody is asked, so --owner stays refused.
+PROMPTED = {"default", "manual", "acceptEdits", "plan", "auto"}
 RULES = ("When reality contradicts a row: LOCKED, log a halt and stop; ASSUMED, log the departure and carry on; OPEN, "
          "take its lean if it has one and log the decision. A choice no row covers is --decision unlisted with --proposal "
          "(the row, value stated). Name what you passed over with --option (repeat it) and your pick with --lean, so the "
@@ -93,10 +97,14 @@ def rel_path(event: dict[str, Any], root: Path) -> str | None:
         return None
 
 
-def deny(reason: str) -> int:
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+def decide(decision: str, reason: str) -> int:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                              "permissionDecisionReason": reason}}))
     return 0
+
+
+def deny(reason: str) -> int:
+    return decide("deny", reason)
 
 
 def session_start(event: dict[str, Any], root: Path) -> int:
@@ -162,6 +170,9 @@ def bash_mark(root: Path, event: dict[str, Any]) -> Path:
 def pre_bash(event: dict[str, Any], root: Path) -> int:
     command = str((event.get("tool_input") or {}).get("command", ""))
     if OWNER.search(command):
+        if str(event.get("permission_mode") or "") in PROMPTED:
+            return decide("ask", "telltale: --owner changes a LOCKED row, or a spec during its phase: the owner's act. "
+                                 "Approve only as the owner, having read the command; approving is that act.")
         return deny("--owner marks a change to a LOCKED row, which is the owner's act. Log the conflict "
                     "(telltale log add ... with the row; LOCKED means halted) and ask the owner to run it themselves.")
     if core.specs_dir(root).is_dir():  # post-bash reads which files this command wrote: shell redirections pass no Edit hook
