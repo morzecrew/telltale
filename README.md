@@ -50,7 +50,9 @@ leaves them alone.
    to ask: an entry names what it passed over (`--option`) and its pick
    (`--lean`). Before the end, `telltale review` hands a fresh subagent the spec
    and one diff of the phase, to list the departures the builder did not
-   notice; each is fixed or logged. `telltale done` checks the phase, and that
+   notice; each is fixed or logged. A phase whose code lives partly in another
+   repository adds that change with `--also ../other@COMMIT`, and cites its
+   files as `../other@COMMIT:path:line`. `telltale done` checks the phase, and that
    a phase which changed files recorded its review, before it ends it, then
    lists every choice made on the owner's behalf, for the owner to flip any of
    them.

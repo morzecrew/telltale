@@ -294,6 +294,19 @@ def review_packet(root: Path, base: str) -> str:
     return text
 
 
+def other_change(root: Path, also: str) -> str:
+    """A phase's change in another repository, REPO@COMMIT or REPO@A..B, as a diff whose paths start with REPO/."""
+    rel, sep, rev = also.rpartition("@")
+    if not sep or not rel or not rev:
+        raise TelltaleError(f"--also {also!r}: write REPO@COMMIT or REPO@A..B, the other repository's path from this one's root")
+    repo = other_repo(root, rel)
+    prefix = (f"--src-prefix={rel.rstrip('/')}/", f"--dst-prefix={rel.rstrip('/')}/")
+    out = git(repo, "diff", *prefix, rev) if ".." in rev else git(repo, "show", "--format=commit %H%n%n%B", *prefix, rev)
+    if out is None:
+        raise TelltaleError(f"--also: {rel} has no commit or range {rev}")
+    return f"# the change in {rel} at {rev}; its paths start with {rel.rstrip('/')}/\n{out}"
+
+
 def record_touch(root: Path, session: str, agent: str, path: str) -> None:
     d = state_dir(root)
     d.mkdir(parents=True, exist_ok=True)
@@ -535,36 +548,77 @@ def pending(spec: Spec) -> list[tuple[str, dict[str, Any]]]:
 
 
 EVIDENCE = re.compile(r"^(?P<path>[^\s:`]+?)(?::(?P<a>\d+)(?:-(?P<b>\d+))?)?$")
+OTHER = re.compile(r"^(?P<repo>[^\s@`]+)@(?P<rev>[^\s:`]+):(?P<path>[^\s:`]+?)(?::(?P<a>\d+)(?:-(?P<b>\d+))?)?$")
+SHA = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def outside(root: Path, rel: str) -> bool:
+    try:
+        (root / rel).resolve().relative_to(root.resolve())
+        return False
+    except ValueError:
+        return True
+
+
+def other_repo(root: Path, rel: str) -> Path:
+    """Another repository named by its path from this one's root, such as ../other."""
+    repo = root / rel
+    top = git(repo, "rev-parse", "--show-toplevel") if repo.is_dir() else None
+    if top is None or Path(top.strip()).resolve() != repo.resolve():
+        raise TelltaleError(f"{rel} is not a git repository's top level (give its path from this repository's root, "
+                            "such as ../other)")
+    return repo
+
+
+def lines_problem(name: str, text: str, a: str | None, b: str | None) -> str | None:
+    if not a:
+        return None
+    count, first, last = len(text.splitlines()), int(a), int(b or a)
+    return None if 1 <= first <= last <= count else f"{name} has {count} lines; {first}-{last} is outside it"
+
+
+def other_evidence_problem(root: Path, m: re.Match[str]) -> str | None:
+    """REPO@COMMIT:path[:line[-line]]: a file in another repository, pinned to a commit so its lines stay put."""
+    rel, rev, path = m.group("repo"), m.group("rev"), m.group("path")
+    if not SHA.match(rev):
+        return f"{rev} is not a commit: write its hash (7 to 40 hex digits), which never moves, as in {rel}@1a2b3c4:{path}"
+    try:
+        repo = other_repo(root, rel)
+    except TelltaleError as e:
+        return str(e)
+    kind = (git(repo, "cat-file", "-t", f"{rev}:{path}") or "").strip()
+    if not kind:
+        return f"{rel} has no {path} at {rev}"
+    if m.group("a") and kind != "blob":
+        return f"{path} is a directory; a line needs a file"
+    return lines_problem(f"{path} at {rev}", git(repo, "show", f"{rev}:{path}") or "", m.group("a"), m.group("b"))
 
 
 def evidence_problem(root: Path, evidence: str) -> str | None:
-    """None when someone else can locate it: a path[:line[-line]] in the tree, or a `command` with output."""
+    """None when someone else can locate it: a path[:line[-line]] in the tree, the same in another repository pinned to a
+    commit (../other@1a2b3c4:path:line), or a `command` with output."""
     ev = evidence.strip()
     if ev.startswith("`"):
         return None if re.match(r"^`[^`]+`", ev) else "a command is written in backticks, with its output after it"
+    o = OTHER.match(ev)
+    if o and outside(root, o.group("repo")):
+        return other_evidence_problem(root, o)
     m = EVIDENCE.match(ev)
     if not m:
         if re.search(r"\s", ev):
             return f"{ev[:60]!r} has spaces: a command goes in backticks with its output after it (`grep -n x f.py` 12: x), a path has none"
-        return "evidence is a path, path:line, path:start-end, or a `command` and its output"
+        return "evidence is a path, path:line, path:start-end, ../other@COMMIT:path:line, or a `command` and its output"
     p = root / m.group("path")
-    try:
-        p.resolve().relative_to(root.resolve())
-    except ValueError:
-        return (f"{m.group('path')} is outside this repository, and a path here names a file in it. Cite another repository "
-                "by command, pinned to a commit: `git -C ../repo show REV:path`, with the lines it prints")
+    if outside(root, m.group("path")):
+        return (f"{m.group('path')} is outside this repository. A file in another repository is cited pinned to a commit: "
+                "../other@COMMIT:path:line")
     if not p.exists():
         name = Path(m.group("path")).name
         near = [f for f in (git(root, "ls-files") or "").splitlines() if Path(f).name == name][:3]
         return f"{m.group('path')} does not exist" + (f"; did you mean {' or '.join(near)}?" if near else "")
-    if m.group("a"):
-        if p.is_dir():
-            return f"{m.group('path')} is a directory; a line needs a file"
-        lines = len(p.read_text(errors="replace").splitlines())
-        a, b = int(m.group("a")), int(m.group("b") or m.group("a"))
-        if not 1 <= a <= b <= lines:
-            return f"{m.group('path')} has {lines} lines; {a}-{b} is outside it"
-    return None
+    if m.group("a") and p.is_dir():
+        return f"{m.group('path')} is a directory; a line needs a file"
+    return lines_problem(m.group("path"), "" if p.is_dir() else p.read_text(errors="replace"), m.group("a"), m.group("b"))
 
 
 def writer(by: str | None) -> dict[str, str]:

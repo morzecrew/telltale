@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `telltale row add NNNN --from pN#K` takes the row as the proposal wrote it, graded as the proposal starts (`ASSUMED: ...`); `--grade` and `--text` still override it.
 
+- Evidence in another repository, pinned to a commit: `../other@1a2b3c4:path:line`. The command checks that the commit holds the file and the lines.
+
+- `telltale review --also ../other@COMMIT` (or `A..B`, repeatable) adds a phase's change in another repository to the reviewer's diff.
+
 ### Changed
 
 - A session's `telltale ... --owner` call goes to the owner's permission prompt instead of being refused, so the owner approves their act instead of pasting it. Where nobody is asked (`bypassPermissions`, `dontAsk`, or an unknown mode), it is still refused.
@@ -19,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A refused `telltale log add` lists every problem at once, and says how to fix the evidence: a command in backticks, the tracked file a bare name may mean.
 
-- Evidence that is a path outside the repository is refused: cite another repository by a backticked `git -C` command pinned to a commit.
+- Evidence that is a bare path outside the repository is refused: cite the file pinned to a commit instead (`../other@1a2b3c4:path:line`).
 
 ### Deprecated
 
