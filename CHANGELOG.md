@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `telltale migrate --from torve` moves torve's specs, archive included, into `.telltale/specs/`. Each row keeps its number, so code that cites `S-0003/D-1` still names Spec 0003 row 1. It needs PyYAML to read torve's files.
+
 - `telltale row add NNNN --from pN#K` takes the row as the proposal wrote it, graded as the proposal starts (`ASSUMED: ...`); `--grade` and `--text` still override it.
 
 - Evidence in another repository, pinned to a commit: `../other@1a2b3c4:path:line`. The command checks that the commit holds the file and the lines.

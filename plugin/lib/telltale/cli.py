@@ -38,6 +38,8 @@ Writing the design (spec-writer):
   telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] [--from pN#K] --why W
   telltale row decline NNNN --from pN#K --why W
   telltale migrate [--dry-run]           Markdown RFCs (rfcs/*.md, logs/*.md) into .telltale/specs/
+  telltale migrate --from torve [--dry-run]
+                                         torve's specs (.torve/specs/, .torve/archive/) into .telltale/specs/
 
 An --option is an alternative and what it costs; --lean is the one its writer would take. On an
 OPEN row they are the author's advice to the builder; on an entry, what the builder passed over,
@@ -449,6 +451,10 @@ def cmd_row_decline(root: Path, a: argparse.Namespace) -> int:
 
 
 def cmd_migrate(root: Path, a: argparse.Namespace) -> int:
+    if a.source == "torve":
+        from . import migrate_torve
+
+        return migrate_torve.run(root, dry_run=a.dry_run)
     from . import migrate
 
     return migrate.run(root, dry_run=a.dry_run)
@@ -503,6 +509,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("title")
     s.set_defaults(fn=cmd_new)
     s = sub.add_parser("migrate")
+    s.add_argument("--from", dest="source", choices=("rfcs", "torve"), default="rfcs",
+                   help="rfcs: Markdown RFCs and logs (the default); torve: torve's YAML specs, read with PyYAML")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_migrate)
 

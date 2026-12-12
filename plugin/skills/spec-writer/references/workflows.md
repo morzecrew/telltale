@@ -62,3 +62,14 @@ Each `rfcs/NNNN-*.md` becomes a folder: the decision table's rows go to
 prose as notes); other logs move under `.telltale/`. Links and path mentions
 across the tree are rewritten, and a row that cites a proposal's log file and
 instant gets its `from`. Review the diff and commit it as one change.
+
+## E — Move a repository's torve specs in
+
+`telltale migrate --from torve --dry-run`, then without `--dry-run`, from the
+repository root; it reads torve's YAML with PyYAML. Each `.torve/specs/S-NNNN/`
+and `.torve/archive/S-NNNN/` becomes spec NNNN. Rows keep torve's numbers (D-3 is
+row 3; a retired number stays unused), so a comment citing `S-0003/D-1` still
+names Spec 0003 row 1. A row's consequence, check and successor join its text;
+its rationale, the extra sections, alternatives, questions, invariants and
+phasing go into `design.md`. Amendments and execution landings stay in git.
+Then `telltale audit`: no migrated log checked the `LOCKED` rows against the code.
