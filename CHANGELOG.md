@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ...
+
+### Changed
+
+- ...
+
+### Deprecated
+
+- ...
+
+### Removed
+
+- ...
+
+### Fixed
+
+- ...
+
+### Security
+
+- ...
+
+## [0.2.0] - 2026-12-12
+
+### Added
+
 - `telltale audit` checks the code as it stands against each `LOCKED` row,
   outside any phase: once after `telltale migrate`, and whenever code changed
   with no phase. Each contradiction a fresh subagent finds is logged in `p0`,
@@ -31,22 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   YAML file was edited by hand: undo the edit and make the change with the
   command.
 
-### Deprecated
-
-- ...
-
-### Removed
-
-- ...
-
 ### Fixed
 
 - `telltale migrate` reads a decision table whose text column is headed
   `Row`. Its rows came out with no text before, and failed the check.
-
-### Security
-
-- ...
 
 ## [0.1.0] - 2026-12-12
 
@@ -86,5 +100,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
-[unreleased]: https://github.com/morzecrew/telltale/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/morzecrew/telltale/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/morzecrew/telltale/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/morzecrew/telltale/releases/tag/v0.1.0

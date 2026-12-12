@@ -1,6 +1,6 @@
 {
   "name": "telltale",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Design docs an agent executes and logs it keeps honest: graded spec decision rows and one log per phase, written by a command so they stay valid and append-only, checked by hooks, rendered as Markdown for people.",
   "homepage": "https://github.com/morzecrew/telltale",
   "repository": "https://github.com/morzecrew/telltale",
