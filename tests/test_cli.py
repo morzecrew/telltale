@@ -158,6 +158,20 @@ class Rows(Repo):
         self.assertIn("owner's act", self.refused("row", "add", "1", "--grade", "LOCKED", "--text", "t"))
         self.ok("row", "amend", "1", "1", "--text", "Postgres", "--why", "ruled", "--owner")
 
+    def test_a_logged_phase_ends_draft_whatever_the_status_line_says(self) -> None:
+        self.ok("row", "add", "1", "--grade", "LOCKED", "--text", "Draft takes it.")
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "store.py")
+        self.assertIn("status: .telltale/specs/0001-sessions-in-redis/design.md still says 📝 Draft; set it to 🚧 In progress",
+                      self.ok("done"))
+        self.assertIn("a logged phase", self.refused("row", "add", "1", "--grade", "LOCKED", "--text", "t"))
+        self.ok("row", "add", "1", "--grade", "LOCKED", "--text", "t", "--owner")
+        design = self.folder / "design.md"
+        design.write_text(design.read_text().replace("📝 Draft", "🚧 In progress"))
+        self.ok("start", "1", "p2")
+        self.ok("log", "plan", "store.py")
+        self.assertNotIn("status:", self.ok("done"))
+
 
 class Checks(Repo):
     def problems(self, *args: str) -> list[str]:

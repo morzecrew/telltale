@@ -130,9 +130,8 @@ def behind(spec: core.Spec, moved: dict[int, int]) -> list[str]:
     """What has fallen behind the work: a Status line that still says Draft, code changed outside any phase."""
     out = []
     built = [p for p in spec.phases() if p != core.AUDIT]
-    if built and spec.is_draft():
-        out.append(f"the Status line says {spec.status().split(' — ')[0] or 'nothing'}, yet phase {built[-1]} is logged "
-                   "(while it reads Draft, a session adds LOCKED rows without the owner)")
+    if built and spec.says_draft():
+        out.append(f"the Status line says {spec.status().split(' — ')[0] or 'nothing'}, yet phase {built[-1]} is logged")
     if moved.get(spec.number):
         out.append(f"{moved[spec.number]} commit(s) since the spec last changed touched files its LOCKED rows govern "
                    f"(telltale audit {spec.number})")
@@ -431,6 +430,9 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
     if waiting:
         print(f"proposals for the author: {', '.join(waiting)} — telltale pending {spec.number}, before the next phase starts")
     print_choices(core.choices(spec, act.phase))
+    if spec.says_draft():
+        print(f"status: {spec.rel(spec.design)} still says {spec.status().split(' — ')[0] or 'nothing'}; set it to "
+              "🚧 In progress, with what this phase built (spec-writer, workflow B)")
     shared = core.shared_files(root, act.since)
     if shared:
         print(f"{len(shared)} file(s) were edited by more than one agent; if they worked in parallel, the phase was too big to be one writer's")
