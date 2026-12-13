@@ -60,5 +60,12 @@ class Refusals(unittest.TestCase):
         self.assertEqual(vague, [], "\n" + "\n".join(vague))
 
 
+class Skills(unittest.TestCase):
+    def test_run_can_be_handed_to_an_agent(self) -> None:
+        # A user-only skill cannot be given to a background agent, so no phase ran in parallel.
+        head = (PLUGIN / "skills" / "run" / "SKILL.md").read_text().split("---")[1]
+        self.assertNotIn("disable-model-invocation", head)
+
+
 if __name__ == "__main__":
     unittest.main()
