@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- `telltale done` says when the spec's Status line still reads Draft, and the line to set; `/telltale:run` reports it last.
 
 ### Changed
 
@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- ...
+- A spec with a logged phase counts as past Draft whatever its Status line says, so adding a `LOCKED` row to it is the owner's act. Before, a built spec left at Draft took new `LOCKED` rows from any session.
 
 ### Security
 

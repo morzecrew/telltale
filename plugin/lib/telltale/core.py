@@ -108,8 +108,13 @@ class Spec:
         m = re.search(r"^- \*\*Status:\*\*\s*(.+)$", self.design.read_text(), re.MULTILINE)
         return m.group(1).strip() if m else ""
 
-    def is_draft(self) -> bool:
+    def says_draft(self) -> bool:
+        """Its Status line says Draft, or it has none."""
         return "draft" in self.status().lower() or not self.status()
+
+    def is_draft(self) -> bool:
+        """Draft until the Status line moves on or a phase is logged: a stale Status line never reopens a built spec."""
+        return self.says_draft() and all(p == AUDIT for p in self.phases())
 
     def rows(self) -> dict[str, Any]:
         if not self.rows_file.exists():
@@ -409,7 +414,7 @@ def add_row(spec: Spec, grade: str, text: str, paths: list[str], source: str | N
     if choice and grade != "OPEN":
         raise TelltaleError(SETTLED)
     if owner_needed(spec, None, grade) and not owner:
-        raise TelltaleError(f"spec {spec.number:04d} is past Draft: a new LOCKED row is the owner's act. Propose it in the phase log, or ask the owner")
+        raise TelltaleError(f"spec {spec.number:04d} is past Draft (its Status line, or a logged phase, says so): a new LOCKED row is the owner's act. Propose it in the phase log, or ask the owner")
     data = spec.rows()
     if source:
         proposal(spec, source)
