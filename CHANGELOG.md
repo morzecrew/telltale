@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- ...
+- `telltale review`, and every command that reads git's output, no longer crashes on a change holding bytes that are not UTF-8, such as a Latin-1 file committed as text. Such bytes read as the replacement character.
 
 ### Security
 
