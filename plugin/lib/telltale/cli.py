@@ -13,8 +13,10 @@ Reading:
 Auditing the code as it stands (outside any phase):
   telltale audit                         the specs with LOCKED rows, and when each was last audited
   telltale audit NNNN [--done SUMMARY]   a brief for a fresh auditor: does the code hold each LOCKED row?
-                                         Each contradiction is logged in p0, the audit's log, as a proposal;
+                                         Each contradiction is logged in p0, the log outside any phase, as a proposal;
                                          --done records the audit
+
+Outside any phase, such as a fix made straight from an issue: telltale log add|note NNNN p0 ..., no start or done.
 
 Running a phase (spec-log):
   telltale start NNNN pN                 make it the active phase: the commands below may then omit NNNN pN,
@@ -231,7 +233,8 @@ def cmd_start(root: Path, a: argparse.Namespace) -> int:
     spec = core.get_spec(root, a.spec)
     phase = core.parse_phase(a.phase)
     if phase == core.AUDIT:
-        raise TelltaleError("p0 is the audit's log, not a phase: phases count from p1 (telltale audit writes p0)")
+        raise TelltaleError("p0 is the log outside any phase, not a phase: phases count from p1. A fix made outside any "
+                            "phase logs there without starting it: telltale log add NNNN p0 ...")
     was = core.active(root)
     core.start_phase(root, spec, phase)
     if was and (was.spec, was.phase) != (spec.number, phase):
@@ -356,7 +359,7 @@ ROW | holds, contradicts, superseded, or not built yet | for contradicts: path:l
 the words of the row it contradicts
 ----
 Then, for each contradicts: open the file at that line and confirm the code does what the report says; drop the
-finding if it does not. Log each one that stands, in p0, the audit's log:
+finding if it does not. Log each one that stands, in p0, the log outside any phase:
   telltale log add {n} p0 --decision ROW --class drift --claim "what the code does" --evidence path:line \\
     --proposal "the row as it would read if the code is right"
 Last: telltale audit {n} --done "{k} LOCKED rows: H hold, B not built, S superseded (by spec ..), C contradict (p0#..)".
@@ -444,8 +447,11 @@ def cmd_log_add(root: Path, a: argparse.Namespace) -> int:
     n, e = core.add_entry(spec, phase, a.decision, a.claim, a.evidence, a.cls, a.kind, a.proposal, a.attempt, a.action, a.by,
                             a.option, a.lean)
     print(f"logged p{phase}#{n} in {spec.rel(spec.log_file(phase))}: decision {e['decision']} ({e['grade']}), {e['action']}")
-    if phase == core.AUDIT:
-        print(f"The owner answers it: telltale pending {spec.number} lists it until the row is amended or the proposal declined.")
+    if phase == core.AUDIT and e["action"] == "halted":
+        print(f"Row {e['decision']} is {e['grade']}: build nothing around it; the owner decides. The entry waits in "
+              f"telltale pending {spec.number} until the row is amended or the proposal declined.")
+    elif phase == core.AUDIT:
+        print(f"The owner answers it: telltale pending {spec.number} lists what it proposes until a row or a decline answers it.")
     elif e["action"] == "halted":
         offer = f" Options: {'; '.join(e['options'])}." if e.get("options") else " Give the owner the options with --option and your --lean next time."
         print(f"STOP. Row {e['decision']} is {e['grade']}: do not build around it. Tell the owner: "

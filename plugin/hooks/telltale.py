@@ -159,7 +159,7 @@ def row_context(root: Path, event: dict[str, Any], rels: list[str], act: core.Ac
     fresh = first_seen(root, event, list(keys)) if keys else []
     if not fresh:
         return ""
-    phase = f"p{act.phase}" if act else "pN"
+    phase = f"p{act.phase}" if act else "p0"
     lines = [f"telltale: {', '.join(rels[:5])} {'is' if len(rels) == 1 else 'are'} governed by:"]
     for k in fresh:
         spec, r, rel = keys[k]

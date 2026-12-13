@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- A fix made straight from an issue, outside any phase, logs what it departs from in the spec's `p0`, with no plan and no review. The `spec-log` skill says how, and an edit outside a phase shows the `p0` command beside the row.
 
 ### Changed
 
-- ...
+- `p0` is the spec's log outside any phase, holding a fix's departures as well as an audit's findings. `telltale render` titles it so, and a halt logged there says the owner decides.
 
 ### Deprecated
 

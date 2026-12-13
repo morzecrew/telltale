@@ -28,6 +28,7 @@ terminal or in CI, see [Outside Claude Code](#outside-claude-code).
   design.md          the prose: scope, current state, design, phasing; edited by hand
   decisions.yaml     the graded rows, each change kept in its history; telltale row
   phases/p2.yaml     what phase 2 found, entry by entry; telltale log
+  phases/p0.yaml     outside any phase: an audit's findings, a fix's departures
 ```
 
 Each YAML file opens with a comment that names the command that writes it and
@@ -56,7 +57,9 @@ leaves them alone.
    files as `../other@COMMIT:path:line`. `telltale done` checks the phase, and that
    a phase which changed files recorded its review, before it ends it, then
    lists every choice made on the owner's behalf, for the owner to flip any of
-   them.
+   them. A fix made straight from an issue is no phase: when an edit shows it a
+   row, each departure goes in that spec's `p0` (`telltale log add 14 p0
+   ...`), with no plan and no review.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered
    and the choices made on the owner's behalf that no row has settled since;
    the author accepts a proposal as written with `telltale row add 14 --from
@@ -72,10 +75,11 @@ leaves them alone.
 4. **Audit**, after a migration or when code changed outside any phase:
    `telltale audit 14` hands a fresh subagent one question, whether the code as
    it stands holds each `LOCKED` row. Each contradiction it reports, once
-   confirmed, is logged in `p0`, the audit's log, as a proposal that `pending`
-   lists until the owner amends the row (`telltale row amend 14 2 ... --from
-   p0#1`) or declines the proposal and changes the code. `telltale audit` alone
-   lists the specs with `LOCKED` rows and when each was last audited.
+   confirmed, is logged in `p0`, the spec's log outside any phase, as a
+   proposal that `pending` lists until the owner amends the row (`telltale row
+   amend 14 2 ... --from p0#1`) or declines the proposal and changes the code.
+   `telltale audit` alone lists the specs with `LOCKED` rows and when each was
+   last audited.
 
 ## What runs on its own
 
