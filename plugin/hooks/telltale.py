@@ -3,7 +3,8 @@
 
   telltale.py session-start   SessionStart: one line saying where the specs are and how to write them
   telltale.py pre-edit        PreToolUse on Edit|Write|MultiEdit|NotebookEdit: refuse hand edits to
-                              .telltale/**/*.yaml; during an active phase, refuse code edits until the
+                              .telltale/**/*.yaml, and to the Markdown logs `telltale migrate` kept as
+                              written (.telltale/logs/, a spec's logs/); during an active phase, refuse code edits until the
                               plan is logged and edits to the phase's own design.md; otherwise, the
                               first time a session or subagent edits a file a row governs, put the row
                               in front of it
@@ -39,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 from telltale import core
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "telltale"
+MIGRATED_LOG = re.compile(r"^\.telltale/(?:specs/[^/]+/)?logs/")
 OWNER = re.compile(r"\btelltale\b[^\n;&|]*\s--owner\b")
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"}
 # The modes in which a hook's "ask" reaches a person: auto mode sends it to the prompt, not the classifier. Elsewhere
@@ -130,6 +132,10 @@ def pre_edit(event: dict[str, Any], root: Path) -> int:
         what = "a phase log: telltale log add / telltale log note" if "/phases/" in rel else "the rows: telltale row add / grade / amend / decline"
         return deny(f"{rel} is written only by the telltale command, so it stays valid and append-only. For {what} "
                     "(telltale --help lists every verb).")
+    if MIGRATED_LOG.match(rel):
+        return deny(f"{rel} is a log telltale migrate kept as written, for the rows and code that cite it; it never "
+                    "changes and none is added beside it. Log new work in a phase of the spec it builds: telltale start "
+                    "NNNN pN, then telltale log plan / add / note.")
     act = core.active(root)
     if act:
         spec = core.get_spec(root, str(act.spec))

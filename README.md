@@ -82,7 +82,7 @@ leaves them alone.
 | Hook | When | What it does |
 |---|---|---|
 | `SessionStart` | A session opens in a repository with specs | One line: where the specs are and which commands write them. |
-| `PreToolUse` | A session edits a `.telltale/**/*.yaml` file by hand | Refuses, and names the command to use. |
+| `PreToolUse` | A session edits a `.telltale/**/*.yaml` file by hand, or a Markdown log `telltale migrate` kept as written (`.telltale/logs/`, a spec's `logs/`) | Refuses, and names the command to use. |
 | `PreToolUse` | A session passes `--owner` | Changing a `LOCKED` row is the owner's act: the call goes to the permission prompt, whose approval is that act. Where no person is asked (`bypassPermissions`, `dontAsk`), it is refused; in a `-p` run, whatever answers that run's prompts answers it. |
 | `PreToolUse` | During an active phase: a code edit before the plan is logged, or an edit to the phase's own `design.md` | Refuses, and says what to do first. |
 | `PreToolUse`, `PostToolUse` | A session or subagent first edits a file a row governs (`--path`), with an edit tool or from the shell | Puts the row and what its grade asks in front of it, once per agent. Code written from the shell before a phase's plan is sent back. |
