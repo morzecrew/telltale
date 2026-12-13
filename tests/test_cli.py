@@ -429,6 +429,15 @@ class Phases(Repo):
         self.assertIn("**3. Review**: 1 finding", self.ok("render", "1"))
         self.assertIn("OK", self.ok("check", "1"))
 
+    def test_review_reads_a_change_that_is_not_utf8(self) -> None:
+        # git diffs a file with no NUL byte as text, whatever its encoding; decoding it strictly ended the review.
+        commit_all(self.root, "base")
+        self.ok("start", "1", "p1")
+        self.ok("log", "plan", "store.py; row 1 governs it")
+        (self.root / "src" / "store.py").write_bytes(b"a\ncaf\xe9 \xff\nc\n")
+        packet = Path(re.search(r"The change itself: (\S+?),", self.ok("review")).group(1))  # type: ignore[union-attr]
+        self.assertIn("+caf\ufffd \ufffd\n", packet.read_text())
+
     def test_concurrent_writers_get_distinct_numbers(self) -> None:
         procs = [subprocess.Popen([sys.executable, str(BIN), "--root", str(self.root), "log", "note", "1", "p1", f"writer {i}", "--by", f"a{i}"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) for i in range(16)]

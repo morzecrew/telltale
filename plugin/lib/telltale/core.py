@@ -45,8 +45,10 @@ def now() -> str:
 
 
 def git(root: Path, *args: str) -> str | None:
+    # A diff prints file content as git found it, which need not be UTF-8: a byte that is not becomes U+FFFD.
     try:
-        out = subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True, text=True, timeout=30)
+        out = subprocess.run(["git", "-C", str(root), *args], check=False, capture_output=True, encoding="utf-8",
+                             errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return out.stdout if out.returncode == 0 else None
