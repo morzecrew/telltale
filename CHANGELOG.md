@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- `/telltale:run` can be handed to a background agent or a subagent, not only typed by the owner, so phases can run in parallel, each in its own worktree. A run that cannot start the reviewing subagent stops before the review and leaves it to the session that started it.
 
 ### Changed
 

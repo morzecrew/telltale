@@ -43,23 +43,24 @@ leaves them alone.
    governs files names them with `--path`. An `OPEN` row may carry the
    alternatives (`--option`) and the author's `--lean`.
 2. **Build a phase** with the `spec-log` skill, or hand it over whole with
-   `/telltale:run 14 p2`. `telltale start 14 p2` makes the phase active: code
-   edits wait for `telltale log plan`, the spec is read-only until `telltale
-   done`, and every departure, open choice settled and gap filled is logged with
-   `telltale log add ...`. The command copies the row's grade, stamps the
-   instant, derives the action the grade allows (a `LOCKED` row halts), and
-   refuses evidence nobody can locate. Short of a halt the builder does not stop
-   to ask: an entry names what it passed over (`--option`) and its pick
-   (`--lean`). Before the end, `telltale review` hands a fresh subagent the spec
-   and one diff of the phase, to list the departures the builder did not
-   notice; each is fixed or logged. A phase whose code lives partly in another
-   repository adds that change with `--also ../other@COMMIT`, and cites its
-   files as `../other@COMMIT:path:line`. `telltale done` checks the phase, and that
-   a phase which changed files recorded its review, before it ends it, then
-   lists every choice made on the owner's behalf, for the owner to flip any of
-   them. A fix made straight from an issue is no phase: when an edit shows it a
-   row, each departure goes in that spec's `p0` (`telltale log add 14 p0
-   ...`), with no plan and no review.
+   `/telltale:run 14 p2`, which a session can also give to a background agent;
+   phases run in parallel take a worktree each. `telltale start 14 p2` makes the
+   phase active: code edits wait for `telltale log plan`, the spec is read-only
+   until `telltale done`, and every departure, open choice settled and gap
+   filled is logged with `telltale log add ...`. The command copies the row's
+   grade, stamps the instant, derives the action the grade allows (a `LOCKED`
+   row halts), and refuses evidence nobody can locate. Short of a halt the
+   builder does not stop to ask: an entry names what it passed over (`--option`)
+   and its pick (`--lean`). Before the end, `telltale review` hands a fresh
+   subagent the spec and one diff of the phase, to list the departures the
+   builder did not notice; each is fixed or logged. A phase whose code lives
+   partly in another repository adds that change with `--also ../other@COMMIT`,
+   and cites its files as `../other@COMMIT:path:line`. `telltale done` checks
+   the phase, and that a phase which changed files recorded its review, before
+   it ends it, then lists every choice made on the owner's behalf, for the owner
+   to flip any of them. A fix made straight from an issue is no phase: when an
+   edit shows it a row, each departure goes in that spec's `p0` (`telltale log
+   add 14 p0 ...`), with no plan and no review.
 3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered
    and the choices made on the owner's behalf that no row has settled since;
    the author accepts a proposal as written with `telltale row add 14 --from
