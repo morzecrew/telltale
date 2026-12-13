@@ -462,6 +462,27 @@ class Choices(Repo):
         self.assertIn("p1#2 row unlisted", self.ok("done"))
         self.assertIn("- Options: unbounded: memory grows; 100 keys: too many misses\n- Lean: 1000 keys", self.ok("render", "1"))
 
+    def test_pending_lists_a_choice_until_its_row_changes_either_way(self) -> None:
+        self.ok("row", "add", "1", "--grade", "OPEN", "--text", "The cache key.", "--option", "a", "--option", "b", "--lean", "a")
+        self.ok("log", "add", "1", "p1", "--decision", "3", "--class", "spec-gap", "--claim", "keyed by tenant",
+                "--evidence", "README.md", "--option", "user: no sharing", "--lean", "user: no sharing")
+        self.assertIn("p1#1 row 3 (OPEN, decided): keyed by tenant [over: user: no sharing; lean user: no sharing]",
+                      self.ok("pending", "1"))
+        self.assertIn("0001  Sessions in Redis: 1 choice(s) made on the owner's behalf", self.ok("pending"))
+        self.ok("row", "grade", "1", "3", "ASSUMED", "--why", "keep the tenant key")
+        self.assertNotIn("p1#1", self.ok("pending", "1"))
+        self.assertNotIn("choice(s)", self.ok("pending"))
+
+    def test_declining_a_choice_keeps_the_row_as_written(self) -> None:
+        self.ok("log", "add", "1", "p1", "--decision", "2", "--class", "discovery", "--claim", "the client sets 60", "--evidence", "README.md")
+        self.ok("log", "add", "1", "p1", "--decision", "1", "--kind", "resolved", "--claim", "still Redis", "--evidence", "README.md")
+        self.assertIn("p1#1 row 2 (ASSUMED, departed)", self.ok("pending", "1"))
+        self.assertIn("neither proposes a row nor chose anything", self.refused("row", "decline", "1", "--from", "p1#2", "--why", "w"))
+        self.ok("row", "decline", "1", "--from", "p1#1", "--why", "30 minutes stands: the client follows the server")
+        self.assertNotIn("p1#1", self.ok("pending", "1"))
+        self.ok("check")
+
+
     def test_check_finds_a_lean_with_no_options_and_one_left_on_a_settled_row(self) -> None:
         self.ok("log", "note", "1", "p1", "start")
         log = self.folder / "phases" / "p1.yaml"
@@ -479,6 +500,40 @@ class Choices(Repo):
         rows = self.folder / "decisions.yaml"
         rows.write_text(rows.read_text().replace("  lean: a\n", "  lean: b\n"))
         self.assertIn("row 3's lean changed with no history entry", telltale(self.root, "check", "--base", "HEAD").stdout)
+
+
+class Behind(Repo):
+    def test_every_spec_at_once_and_the_share_answered(self) -> None:
+        self.ok("new", "Second")
+        self.ok("log", "add", "2", "p1", "--decision", "unlisted", "--class", "spec-gap", "--claim", "c", "--evidence", "README.md",
+                "--proposal", "ASSUMED: p")
+        out = self.ok("pending")
+        self.assertIn("0002  Second: 1 proposal(s)", out)
+        self.assertIn("0 of 1 proposal(s) answered; 1 of 2 spec(s) wait for the owner", out)
+        self.assertEqual(telltale(self.root, "pending", "--check").returncode, 2)
+        self.ok("row", "decline", "2", "--from", "p1#1", "--why", "no")
+        self.assertEqual(telltale(self.root, "pending", "--check").returncode, 0)
+
+    def test_a_draft_status_behind_its_logs(self) -> None:
+        self.assertNotIn("Status line", self.ok("pending", "1"))
+        self.ok("log", "note", "1", "p1", "started")
+        self.assertIn("behind: the Status line says 📝 Draft, yet phase 1 is logged", self.ok("pending", "1"))
+        design = self.folder / "design.md"
+        design.write_text(design.read_text().replace("📝 Draft", "🚧 In progress"))
+        self.assertNotIn("behind:", self.ok("pending", "1"))
+
+    def test_code_a_locked_row_governs_changed_outside_any_phase(self) -> None:
+        commit_all(self.root, "the spec")
+        (self.root / "src" / "store.py").write_text("changed\n")
+        (self.root / "README.md").write_text("y\n")
+        commit_all(self.root, "outside any phase")
+        (self.root / "README.md").write_text("z\n")
+        commit_all(self.root, "ungoverned")
+        self.assertIn("behind: 1 commit(s) since the spec last changed touched files its LOCKED rows govern (telltale audit 1)",
+                      self.ok("pending", "1"))
+        self.ok("audit", "1", "--done", "1 LOCKED row: 1 holds")
+        commit_all(self.root, "the audit")
+        self.assertNotIn("behind:", self.ok("pending", "1"))
 
 
 if __name__ == "__main__":

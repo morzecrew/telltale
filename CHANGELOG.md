@@ -9,11 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- `/telltale:settle NNNN` puts each proposal and each choice made on the owner's behalf to the owner, and applies the answers. With no number it walks every spec that waits.
+
+- `/telltale:status`, and `telltale pending` with no number, list every spec that waits for the owner and the share of proposals answered. They also flag a Status line still at Draft once a phase is logged, and code under `LOCKED` rows changed since the spec last did.
+
+- `telltale row decline --from pN#K` also declines a choice made on the owner's behalf: the row stands as written.
+
+- The README shows how to run `telltale` outside Claude Code: a launcher that finds the newest installed version on each run, and a CI step.
 
 ### Changed
 
-- ...
+- `telltale pending NNNN` also lists the choices made on the owner's behalf in every phase. A choice leaves the list once its row has changed since, and a migrated log's entries are left out.
 
 ### Deprecated
 

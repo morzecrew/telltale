@@ -36,4 +36,5 @@ skill's: load it first.
 6. Report in this order: halts (each needs the owner, with its options and your
    lean), proposals for the author (`telltale pending NNNN`), the choices
    `telltale done` listed as made on the owner's behalf, drift, then what was
-   built and how it was tested.
+   built and how it was tested. The owner settles the proposals and choices
+   with `/telltale:settle NNNN`.
