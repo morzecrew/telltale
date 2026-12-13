@@ -25,11 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `telltale review`, and every command that reads git's output, no longer crashes on a change holding bytes that are not UTF-8, such as a Latin-1 file committed as text. Such bytes read as the replacement character.
+- ...
 
 ### Security
 
 - ...
+
+## [0.7.1] - 2026-12-13
+
+### Fixed
+
+- `telltale review`, and every command that reads git's output, no longer crashes on a change holding bytes that are not UTF-8, such as a Latin-1 file committed as text. Such bytes read as the replacement character.
 
 ## [0.7.0] - 2026-12-13
 
@@ -172,7 +178,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
-[unreleased]: https://github.com/morzecrew/telltale/compare/v0.7.0...HEAD
+[unreleased]: https://github.com/morzecrew/telltale/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/morzecrew/telltale/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/morzecrew/telltale/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/morzecrew/telltale/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/morzecrew/telltale/compare/v0.4.0...v0.5.0
