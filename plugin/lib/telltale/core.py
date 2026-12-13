@@ -3,7 +3,7 @@
     .telltale/specs/NNNN-slug/design.md        the prose; edited by hand
     .telltale/specs/NNNN-slug/decisions.yaml   the rows; written by `telltale row`
     .telltale/specs/NNNN-slug/phases/pN.yaml   phase N's log; written by `telltale log`
-    .telltale/specs/NNNN-slug/phases/p0.yaml   the audit's log: what the code contradicts, found outside any phase
+    .telltale/specs/NNNN-slug/phases/p0.yaml   the log outside any phase: an audit's findings, a fix's departures
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ KINDS = ("contradicted", "departed", "resolved", "blocked")
 ACTION_BY_GRADE = {"LOCKED": "halted", "ASSUMED": "departed", "OPEN": "decided", "UNLISTED": "decided"}
 INSTANT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 FROM = re.compile(r"^p(\d+)#(\d+)$")
-AUDIT = 0  # the phase number of the audit's log: findings `telltale audit` makes outside any phase
+AUDIT = 0  # the log outside any phase: what `telltale audit` finds, and what a fix made straight from an issue departs from
 H1 = re.compile(r"^# (?:Spec|RFC) (\d{4})\s*(?:—|–|-|:)\s*(.+)$")
 POINTER = "The decision rows are in [decisions.yaml](decisions.yaml)."
 
@@ -179,9 +179,10 @@ def rows_header(number: int) -> str:
 def log_header(number: int, phase: int) -> str:
     """The first lines of a phase log, for an agent that meets the file without the plugin or its skills."""
     if phase == AUDIT:
-        return (f"# telltale: the audit log of spec {number:04d}: rows the code contradicted when audited outside any phase\n"
-                "# (telltale audit). Written only by the telltale command (telltale log add|note, telltale audit, from the\n"
-                "# Claude Code plugin github.com/morzecrew/telltale); never edit this file by hand.\n")
+        return (f"# telltale: the log of spec {number:04d} outside any phase: rows the code contradicted when audited\n"
+                "# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale\n"
+                "# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);\n"
+                "# never edit this file by hand.\n")
     return (f"# telltale: the log of phase {phase} of spec {number:04d}: each departure, choice and close-out, in order.\n"
             "# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin\n"
             "# github.com/morzecrew/telltale); never edit this file by hand.\n")
@@ -357,10 +358,10 @@ def governing(root: Path, rel: str, under: bool = False) -> list[tuple[Spec, dic
 
 
 def parse_phase(ref: str) -> int:
-    """p1, p2, ...; p0 is the audit's log."""
+    """p1, p2, ...; p0 is the log outside any phase."""
     m = re.fullmatch(r"[pP]?(\d+)", ref.strip())
     if not m:
-        raise TelltaleError(f"{ref!r} is not a phase (p1, p2, ...; p0 is the audit's log)")
+        raise TelltaleError(f"{ref!r} is not a phase (p1, p2, ...; p0 is the log outside any phase)")
     return int(m.group(1))
 
 
@@ -988,7 +989,7 @@ def check_silence(root: Path, specs: list[Spec], base: str, rep: Report, only: s
         for r in locked:
             hit = [f for f in files if any(glob_match(f, g) for g in r["paths"])]
             if hit and row_id(r["id"]) not in cited:
-                rep.add(spec.rel(spec.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved)", fix_named=True)
+                rep.add(spec.rel(spec.rows_file), f"LOCKED row {r['id']} governs {hit[0]}{' and more' if len(hit) > 1 else ''}, which this branch changed, and no entry on the branch cites it. Log a halt, a departure, or a close-out (--kind resolved), in the phase or, outside any phase, in p0", fix_named=True)
 
 
 def merge_base(root: Path) -> str | None:
@@ -1080,6 +1081,6 @@ def render(spec: Spec) -> str:
     for p in spec.phases():
         entries = spec.log(p)["entries"]
         drift = sum(1 for e in entries if e.get("class") == "drift")
-        title = "Audit log (p0)" if p == AUDIT else f"Phase {p} log"
+        title = "Outside any phase (p0)" if p == AUDIT else f"Phase {p} log"
         text = text.rstrip("\n") + f"\n\n## {title}\n\nDrift count: {drift}.\n\n" + "\n\n".join(entry_md(e) for e in entries) + "\n"
     return text

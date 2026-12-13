@@ -180,6 +180,23 @@ cache. The store is already behind the repository seam; no measured pressure."`
 Without it, a reader who finds the code disagreeing with a sketch cannot tell
 whether it was seen and declined or missed.
 
+## A fix outside any phase
+
+A fix made straight from an issue is not a phase: no `start`, no plan, no
+review, no `done`. When an edit shows you a row, the rules above still hold, and
+each entry goes in that spec's `p0`, its log outside any phase:
+
+```bash
+telltale log note 23 p0 "Fix #704: Status under Quadlet and a one-off run still running."
+telltale log add 23 p0 --decision unlisted --class spec-gap --claim "..." --evidence path:line --proposal "ASSUMED: ..."
+```
+
+A `LOCKED` row the fix would contradict is a halt there too: log it, and ask the
+owner before building around it. The stop hook asks for an entry citing each
+`LOCKED` row whose files the branch changed; `p0` answers it. A fix that no row
+governs logs nothing. Work that needs a plan, or spans the spec's phasing, is a
+phase: `telltale start NNNN pN`.
+
 ## Several agents on one phase
 
 A subagent started during an active phase is given the spec's rows and how to

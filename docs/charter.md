@@ -25,13 +25,15 @@ telltale does:
    contradicts a row, the row put in front of each edit it governs, the
    per-phase log where they say so, written by the same command, and one
    review before the phase ends, by a fresh subagent that compares the
-   phase's whole diff with the spec.
+   phase's whole diff with the spec. Work outside any phase, such as a fix
+   made straight from an issue, logs what it departs from in the spec's
+   `p0`, with no plan and no review.
 3. Reconciliation: listing what the logs proposed that the spec has not
    answered, and the choices a phase made on the owner's behalf with the
    options it passed over, and the rules for answering both. Outside any
    phase, an audit of the code as it stands against each `LOCKED` row, by a
-   fresh subagent per spec, whose contradictions are logged as proposals
-   for the owner.
+   fresh subagent per spec, whose contradictions are logged in `p0` as
+   proposals for the owner.
 4. Checks on all three, run by hooks as the session writes and by CI, and a
    Markdown rendering of all three for people.
 

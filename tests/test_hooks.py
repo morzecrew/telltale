@@ -41,6 +41,7 @@ class Hooks(unittest.TestCase):
         first = self.added(self.edit("src/store.py"))
         self.assertIn("Spec 0001 row 1 (LOCKED), over src/store.py: Redis.", first)
         self.assertIn("LOCKED, log a halt and stop", first)
+        self.assertIn("telltale log add 1 p0 --decision ROW", first, "outside a phase, the log is p0")
         self.assertEqual(self.added(self.edit("src/store.py")), "")
         self.assertIn("row 1", self.added(self.edit("src/store.py", agent_id="agent-2")))
         self.assertEqual(self.added(self.edit("README.md")), "")

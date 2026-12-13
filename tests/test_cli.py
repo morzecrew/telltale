@@ -237,6 +237,15 @@ class Checks(Repo):
         self.ok("log", "add", "1", "p1", "--decision", "1", "--kind", "resolved", "--claim", "stayed in Redis", "--evidence", "src/store.py:4")
         self.assertEqual(self.problems("--base", base), [])
 
+    def test_a_fix_outside_any_phase_answers_silence_in_p0(self) -> None:
+        commit_all(self.root, "base")
+        base = git(self.root, "rev-parse", "HEAD").strip()
+        (self.root / "src" / "store.py").write_text("a\nb\nc\nd\n")
+        self.assertIn("outside any phase, in p0", "\n".join(self.problems("--base", base)))
+        self.ok("log", "note", "1", "p0", "Fix #12: the store kept a closed connection.")
+        self.ok("log", "add", "1", "p0", "--decision", "1", "--kind", "resolved", "--claim", "still Redis", "--evidence", "src/store.py:4")
+        self.assertEqual(self.problems("--base", base), [])
+
 
 class Audit(Repo):
     def test_the_list_names_the_specs_with_locked_rows_and_the_brief_names_the_rows(self) -> None:
@@ -250,7 +259,8 @@ class Audit(Repo):
                       "--evidence", "src/store.py:2", "--proposal", "Sessions live in Postgres.")
         self.assertIn("logged p0#1", out)
         self.assertNotIn("STOP", out)
-        self.assertIn("audit log of spec 0001", (self.folder / "phases" / "p0.yaml").read_text())
+        self.assertIn("the owner decides", out)
+        self.assertIn("log of spec 0001 outside any phase", (self.folder / "phases" / "p0.yaml").read_text())
         self.assertIn("p0#1", self.ok("pending", "1"))
         self.assertIn("for the owner: p0#1", self.ok("audit", "1", "--done", "1 LOCKED row: 1 contradicts (p0#1)"))
         self.assertIn("audited 2", self.ok("audit"))
@@ -259,12 +269,12 @@ class Audit(Repo):
         self.assertIn("already answered by an amendment of row 1",
                       self.refused("row", "amend", "1", "1", "--text", "x", "--from", "p0#1", "--why", "w", "--owner"))
         rendered = self.ok("render", "1")
-        self.assertIn("## Audit log (p0)", rendered)
+        self.assertIn("## Outside any phase (p0)", rendered)
         self.assertIn("answering p0#1", rendered)
         self.assertEqual(telltale(self.root, "check").returncode, 0)
 
-    def test_p0_is_the_audits_log_and_never_a_phase(self) -> None:
-        self.assertIn("p0 is the audit's log", self.refused("start", "1", "p0"))
+    def test_p0_is_the_log_outside_any_phase_and_never_a_phase(self) -> None:
+        self.assertIn("p0 is the log outside any phase", self.refused("start", "1", "p0"))
         self.assertIn("name the spec", self.refused("audit", "--done", "x"))
 
 
