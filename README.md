@@ -129,7 +129,7 @@ CI needs no Claude Code: clone a release and run the command from it.
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0 # check --base auto needs the merge base
-- run: git clone --quiet --depth 1 --branch v0.3.0 https://github.com/morzecrew/telltale "$RUNNER_TEMP/telltale"
+- run: git clone --quiet --depth 1 --branch v0.4.0 https://github.com/morzecrew/telltale "$RUNNER_TEMP/telltale"
 - run: python3 "$RUNNER_TEMP/telltale/plugin/bin/telltale" check --base auto
 ```
 
