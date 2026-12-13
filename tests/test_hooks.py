@@ -109,6 +109,12 @@ class Hooks(unittest.TestCase):
         rel = str((self.folder / "design.md").relative_to(self.root))
         self.assertIsNone(self.decision(hook(self.root, "pre-edit", {"tool_name": "Write", "tool_input": {"file_path": rel}})))
 
+    def test_the_markdown_logs_a_migration_kept_are_frozen(self) -> None:
+        for rel in (".telltale/logs/issue-704.md", ".telltale/logs/new-task.md", f"{self.folder.relative_to(self.root)}/logs/rfc-0001-notes.md"):
+            done = hook(self.root, "pre-edit", {"tool_name": "Write", "tool_input": {"file_path": rel}})
+            self.assertEqual(self.decision(done), "deny", rel)
+            self.assertIn("telltale start NNNN pN", json.loads(done.stdout)["hookSpecificOutput"]["permissionDecisionReason"])
+
     def test_the_owner_switch_is_refused_from_a_session(self) -> None:
         done = hook(self.root, "pre-bash", {"tool_name": "Bash", "tool_input": {"command": "telltale row grade 1 1 OPEN --why w --owner"}})
         self.assertEqual(self.decision(done), "deny")

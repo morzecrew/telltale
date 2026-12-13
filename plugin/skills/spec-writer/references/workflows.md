@@ -60,9 +60,11 @@ Do it before the next phase starts: the next session reads the rows, not the log
 Each `rfcs/NNNN-*.md` becomes a folder: the decision table's rows go to
 `decisions.yaml` and the rest, word for word, to `design.md`. Each
 `logs/rfc-NNNN-pN.md` becomes `phases/pN.yaml` (divergence blocks as entries,
-prose as notes); other logs move under `.telltale/`. Links and path mentions
-across the tree are rewritten, and a row that cites a proposal's log file and
-instant gets its `from`. Review the diff and commit it as one change.
+prose as notes); other logs move under `.telltale/` as they are, and stay
+frozen: the hooks refuse edits to them, and new work is logged in a phase of
+the spec it builds. Links and path mentions across the tree are rewritten, and
+a row that cites a proposal's log file and instant gets its `from`. Review the
+diff and commit it as one change.
 
 ## E — Move a repository's torve specs in
 

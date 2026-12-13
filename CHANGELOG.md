@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The hooks refuse edits to the Markdown logs `telltale migrate` kept as written (`.telltale/logs/`, a spec's `logs/`), and to new files beside them, and point at logging the work in a phase instead.
+
 - `telltale done` says when the spec's Status line still reads Draft, and the line to set; `/telltale:run` reports it last.
 
 ### Changed
