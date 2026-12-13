@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A fix made straight from an issue, outside any phase, logs what it departs from in the spec's `p0`, with no plan and no review. The `spec-log` skill says how, and an edit outside a phase shows the `p0` command beside the row.
+- ...
 
 ### Changed
 
-- `p0` is the spec's log outside any phase, holding a fix's departures as well as an audit's findings. `telltale render` titles it so, and a halt logged there says the owner decides.
+- ...
 
 ### Deprecated
 
@@ -30,6 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - ...
+
+## [0.6.0] - 2026-12-13
+
+### Added
+
+- A fix made straight from an issue, outside any phase, logs what it departs from in the spec's `p0`, with no plan and no review. The `spec-log` skill says how, and an edit outside a phase shows the `p0` command beside the row.
+
+### Changed
+
+- `p0` is the spec's log outside any phase, holding a fix's departures as well as an audit's findings. `telltale render` titles it so, and a halt logged there says the owner decides.
 
 ## [0.5.0] - 2026-12-13
 
@@ -156,7 +166,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
-[unreleased]: https://github.com/morzecrew/telltale/compare/v0.5.0...HEAD
+[unreleased]: https://github.com/morzecrew/telltale/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/morzecrew/telltale/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/morzecrew/telltale/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/morzecrew/telltale/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/morzecrew/telltale/compare/v0.2.0...v0.3.0
