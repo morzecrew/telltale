@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `/telltale:run` can be handed to a background agent or a subagent, not only typed by the owner, so phases can run in parallel, each in its own worktree. A run that cannot start the reviewing subagent stops before the review and leaves it to the session that started it.
+- ...
 
 ### Changed
 
@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - ...
+
+## [0.7.0] - 2026-12-13
+
+### Added
+
+- `/telltale:run` can be handed to a background agent or a subagent, not only typed by the owner, so phases can run in parallel, each in its own worktree. A run that cannot start the reviewing subagent stops before the review and leaves it to the session that started it.
 
 ## [0.6.0] - 2026-12-13
 
@@ -166,7 +172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hooks: a hand edit to a `.telltale/**/*.yaml` file is refused with the command to use instead; `--owner`, which changes a `LOCKED` row, is refused from a session; a `design.md` is checked as it is written; and a session cannot stop, the first time, while a spec it touched fails its check.
 
-[unreleased]: https://github.com/morzecrew/telltale/compare/v0.6.0...HEAD
+[unreleased]: https://github.com/morzecrew/telltale/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/morzecrew/telltale/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/morzecrew/telltale/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/morzecrew/telltale/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/morzecrew/telltale/compare/v0.3.0...v0.4.0
