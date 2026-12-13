@@ -18,7 +18,8 @@ read them through `telltale render`.
 
 It needs `python3` 3.9 or newer (the one macOS ships will do) and `git`;
 nothing else is installed. The `telltale` command
-is on the Bash tool's PATH while the plugin is enabled.
+is on the Bash tool's PATH while the plugin is enabled; to run it in your own
+terminal or in CI, see [Outside Claude Code](#outside-claude-code).
 
 ## Layout
 
@@ -56,11 +57,18 @@ leaves them alone.
    a phase which changed files recorded its review, before it ends it, then
    lists every choice made on the owner's behalf, for the owner to flip any of
    them.
-3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered;
-   the author accepts one as written with `telltale row add 14 --from p2#3` or
-   declines it with a reason. Rows are never removed or renumbered. A halt
-   waits for the owner, not for the phase to end: their `row amend ... --from`
-   answers it while the phase stays active.
+3. **Reconcile**: `telltale pending 14` lists the proposals no row has answered
+   and the choices made on the owner's behalf that no row has settled since;
+   the author accepts a proposal as written with `telltale row add 14 --from
+   p2#3` or declines it with a reason, and keeps or flips a choice by writing it
+   into its row. `/telltale:settle 14` puts each one to the owner and applies
+   the answers. Rows are never removed or renumbered. A halt waits for the
+   owner, not for the phase to end: their `row amend ... --from` answers it
+   while the phase stays active. `telltale pending` alone, or
+   `/telltale:status`, lists every spec that waits, the share of proposals
+   answered, and what has fallen behind: a Status line that still says Draft
+   once a phase is logged, and code under `LOCKED` rows changed in commits
+   since the spec last changed.
 4. **Audit**, after a migration or when code changed outside any phase:
    `telltale audit 14` hands a fresh subagent one question, whether the code as
    it stands holds each `LOCKED` row. Each contradiction it reports, once
@@ -87,7 +95,7 @@ A hook that cannot run (no git, a malformed event) lets the session carry on.
 ## Commands
 
 `telltale --help` lists them all. Reading: `list`, `show NNNN [ROW|pN]`,
-`pending NNNN`, `render NNNN`, `rows PATH` (the rows that govern a file),
+`pending [NNNN]`, `render NNNN`, `rows PATH` (the rows that govern a file),
 `check [--base REF]`, `status`, `audit [NNNN] [--done SUMMARY]`. A phase:
 `start NNNN pN`, `log plan|add|note`, `review [--done SUMMARY]`, `done`. The design: `new`, `row
 add|grade|amend|decline`. Subagents logging one phase in one tree get distinct
@@ -96,6 +104,36 @@ repository's Markdown RFCs (`rfcs/NNNN-*.md`) and phase logs
 (`logs/rfc-NNNN-pN.md`) into `.telltale/specs/`, word for word, rewriting links
 across the tree; `telltale migrate --from torve` moves torve's YAML specs, rows
 kept under their numbers.
+
+## Outside Claude Code
+
+The plugin's files sit in Claude Code's plugin cache, in a folder named for
+the version, so their path changes with each update. To type `telltale` in
+your own terminal, put a launcher on your PATH that finds the newest installed
+version each time it runs:
+
+```sh
+mkdir -p ~/.local/bin && cat > ~/.local/bin/telltale <<'EOF'
+#!/bin/sh
+# telltale from the Claude Code plugin cache: the newest version installed, found on each run.
+bin=$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/telltale/telltale/*/bin/telltale 2>/dev/null | sort -V | tail -n 1)
+[ -n "$bin" ] || { echo "telltale: the plugin is not installed (in Claude Code: /plugin install telltale@telltale)" >&2; exit 1; }
+exec python3 "$bin" "$@"
+EOF
+chmod +x ~/.local/bin/telltale
+```
+
+CI needs no Claude Code: clone a release and run the command from it.
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0 # check --base auto needs the merge base
+- run: git clone --quiet --depth 1 --branch v0.3.0 https://github.com/morzecrew/telltale "$RUNNER_TEMP/telltale"
+- run: python3 "$RUNNER_TEMP/telltale/plugin/bin/telltale" check --base auto
+```
+
+`telltale pending --check` there also fails while a proposal waits.
 
 ## Why this shape
 
@@ -121,7 +159,7 @@ cd tests && python3 -m unittest discover -s . -p 'test_*.py'
 scripts/validate-plugin.sh
 ```
 
-The two skills started in [morzecrew/agent-skills](https://github.com/morzecrew/agent-skills).
+`spec-writer` and `spec-log` started in [morzecrew/agent-skills](https://github.com/morzecrew/agent-skills).
 
 ## License
 

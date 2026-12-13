@@ -484,7 +484,7 @@ def change_row(spec: Spec, rid: str, why: str, owner: bool, grade: str | None = 
 
 
 def decline(spec: Spec, source: str, why: str) -> None:
-    proposal(spec, source)
+    declinable(spec, source)
     taken = answered(spec)
     if source in taken:
         raise TelltaleError(f"{source} is already answered by {taken[source]}; nothing to do (telltale pending {spec.number} lists what is open)")
@@ -498,7 +498,7 @@ def decline(spec: Spec, source: str, why: str) -> None:
 # --- logs ----------------------------------------------------------------------
 
 
-def proposal(spec: Spec, source: str) -> dict[str, Any]:
+def entry_at(spec: Spec, source: str) -> dict[str, Any]:
     m = FROM.match(source)
     if not m:
         raise TelltaleError(f"{source!r} is not an entry handle; write pN#K, phase N's entry K")
@@ -506,9 +506,22 @@ def proposal(spec: Spec, source: str) -> dict[str, Any]:
     k = int(m.group(2))
     if not 1 <= k <= len(entries):
         raise TelltaleError(f"phase {m.group(1)}'s log has no entry {k} (telltale show {spec.number} p{m.group(1)} lists its entries)")
-    entry = entries[k - 1]
+    return entries[k - 1]
+
+
+def proposal(spec: Spec, source: str) -> dict[str, Any]:
+    entry = entry_at(spec, source)
     if not entry.get("proposal"):
         raise TelltaleError(f"{source} proposes no row: --from names an entry logged with a --proposal (telltale pending {spec.number} lists them)")
+    return entry
+
+
+def declinable(spec: Spec, source: str) -> dict[str, Any]:
+    """A proposal, or a choice made on the owner's behalf: declining one says the row stands as written."""
+    entry = entry_at(spec, source)
+    if not entry.get("proposal") and ("decision" not in entry or entry.get("kind") == "resolved"):
+        raise TelltaleError(f"{source} neither proposes a row nor chose anything: a decline names a proposal or a choice "
+                            f"(telltale pending {spec.number} lists them)")
     return entry
 
 
@@ -689,12 +702,46 @@ def add_entry(spec: Spec, phase: int, decision: str, claim: str, evidence: str, 
 def choices(spec: Spec, phase: int) -> list[tuple[str, dict[str, Any]]]:
     """The entries where the writer chose on the owner's behalf: what it decided or departed to, and halts offering options.
 
-    An entry whose proposal a row, an amendment or a decline answered is left out: the owner has settled it.
+    Left out once the owner has settled it: a row, an amendment or a decline answered its proposal, or its row has
+    changed since, either way. A migrated log's entries came before the command, and are left out too.
     """
+    log = spec.log(phase)
+    if log.get("migrated_from"):
+        return []
     taken = answered(spec)
-    return [(f"p{phase}#{e.get('n')}", e) for e in spec.log(phase)["entries"]
+    rows = {row_id(r.get("id")): r for r in spec.rows()["decisions"]}
+
+    def settled(handle: str, e: dict[str, Any]) -> bool:
+        history = (rows.get(row_id(e["decision"])) or {}).get("history", [])
+        return handle in taken or any(str(h.get("at", "")) >= str(e.get("at", "")) for h in history)
+
+    return [(f"p{phase}#{e.get('n')}", e) for e in log["entries"]
             if "decision" in e and e.get("kind") != "resolved" and (e.get("action") in ("decided", "departed") or e.get("options"))
-            and f"p{phase}#{e.get('n')}" not in taken]
+            and not settled(f"p{phase}#{e.get('n')}", e)]
+
+
+def code_moved(root: Path, specs: list[Spec]) -> dict[int, int]:
+    """Per spec, the commits since its folder last changed that touched files its LOCKED rows govern: code changed
+    outside any phase of it, which `telltale audit` checks. A spec whose folder no commit holds is left out.
+    """
+    globs = {s.number: [g for r in s.rows()["decisions"] if r.get("grade") == "LOCKED" for g in r.get("paths") or []] for s in specs}
+    folders = {s.number: s.rel(s.path) + "/" for s in specs if globs[s.number]}
+    if not folders:
+        return {}
+    # ponytail: reads the whole history's file names once; pass --since a release if a large repository makes it slow
+    out = git(root, "log", "--format=%x00", "--name-only") or ""
+    counting = dict.fromkeys(folders, 0)
+    found: dict[int, int] = {}
+    for commit in out.split("\0")[1:]:
+        files = [f for f in commit.splitlines() if f]
+        for n in list(counting):
+            if any(f.startswith(folders[n]) for f in files):
+                found[n] = counting.pop(n)
+            elif any(glob_match(f, g) for f in files for g in globs[n]):
+                counting[n] += 1
+        if not counting:
+            break
+    return {n: c for n, c in found.items() if c}
 
 
 def add_note(spec: Spec, phase: int, text: str, by: str | None = None, key: str = "note") -> int:
@@ -761,9 +808,10 @@ def check_rows(spec: Spec, rep: Report) -> dict[str, Any] | None:
         elif ("options" in r or "lean" in r) and g != "OPEN":
             rep.add(where, f"row {rid} is {g} and still carries options or a lean; {SETTLED}")
     amended = [h["from"] for r in data["decisions"] for h in r.get("history", []) if h.get("from")]
-    for src in [r["from"] for r in data["decisions"] if r.get("from")] + amended + [d.get("from") for d in data.get("declined", [])]:
+    sources = [(proposal, src) for src in [r["from"] for r in data["decisions"] if r.get("from")] + amended]
+    for find, src in sources + [(declinable, d.get("from")) for d in data.get("declined", [])]:
         try:
-            proposal(spec, str(src))
+            find(spec, str(src))
         except TelltaleError as e:
             rep.add(where, f"{src}: {e}")
     return data

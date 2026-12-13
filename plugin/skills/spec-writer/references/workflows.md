@@ -46,12 +46,13 @@ Whether `.telltale/` is committed or ignored is the owner's call. Never edit
 
 Do it before the next phase starts: the next session reads the rows, not the logs.
 
-1. `telltale pending NNNN` lists every proposal no row or decline has answered, by handle (`p2#3` is phase 2's entry 3).
+1. `telltale pending NNNN` lists every proposal no row or decline has answered, by handle (`p2#3` is phase 2's entry 3), then the choices made on the owner's behalf that no row has settled since. `telltale pending` alone lists every spec that waits. `/telltale:settle NNNN` puts each item to the owner.
 2. For each, read the entry (`telltale show NNNN p2`), then either:
    - accept: `telltale row add NNNN --grade G --text T --from p2#3`, the text written as the row should read, values stated; or
    - decline: `telltale row decline NNNN --from p2#3 --why "..."`, one sentence the next proposer will read.
 3. A proposal that supersedes a row is a new row whose text names the row it replaces; the old row stays.
-4. `telltale pending NNNN --check` exits 2 while anything is unanswered, for CI.
+4. A choice is kept or flipped by writing that into its row (`telltale row grade` or `amend`, with `--why`); `telltale row decline NNNN --from p2#4 --why "..."` keeps the row as written, and the code follows it in a later phase.
+5. `telltale pending NNNN --check`, or `telltale pending --check` for every spec, exits 2 while a proposal is unanswered, for CI.
 
 ## D — Move a repository's Markdown RFCs in
 

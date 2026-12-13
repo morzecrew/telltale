@@ -79,7 +79,8 @@ A phase is one writer's work: one session, which may hand read-only work or work
 Execution proposes rows in its phase log; the author answers each one.
 
 ```bash
-telltale pending 14                                   # proposals no row or decline has answered
+telltale pending 14                                   # proposals no row or decline has answered, and choices to settle
+telltale pending                                      # every spec that waits, and what has fallen behind
 telltale row add 14 --from p2#3                       # the row as proposed: "ASSUMED: ..." is graded ASSUMED
 telltale row add 14 --grade ASSUMED --text "..." --from p2#4   # or as you would word it
 telltale row decline 14 --from p2#5 --why "..."
@@ -87,7 +88,7 @@ telltale row amend 14 3 --text "..." --from p0#2 --why "..."   # an amendment an
 ```
 
 - **An accepted row carries `--from`.** It is what makes the row credible: it was forced by contact with the code. `pending` matches on it exactly.
-- **Review what the builder chose for you.** `telltale done` lists every entry where the builder decided or departed on the owner's behalf, with what it passed over and its lean. To flip one, settle its row the other way (`row grade`, `row amend`, or a row answering its proposal).
+- **Review what the builder chose for you.** `telltale done`, then `telltale pending`, list every entry where the builder decided or departed on the owner's behalf, with what it passed over and its lean. Keep or flip one by writing that into its row (`row grade`, `row amend`, or a row answering its proposal); `row decline --from` keeps the row as written. A choice leaves the list once its row has changed since. The owner can have each put to them with `/telltale:settle NNNN`.
 - **Audit the rows against the code once after a migration, and whenever code changed outside any phase.** `telltale audit` lists the specs with `LOCKED` rows; `telltale audit 14` prints a brief for one fresh subagent per spec, which reads and reports. Each contradiction that stands is logged in `p0`, the audit's log, and waits in `pending`: amend the row if the code is right, or decline the proposal and change the code. A builder shown the rows does not check them; a fresh reader asked only this question does.
 - **Rows are never removed or renumbered.** A reversed decision gets a new row naming the one it supersedes; the old row's text stays.
 - **Never amend the prose to match what was built.** A spec visibly out of date tells the reader to check; a quietly retrofitted one does not. What changed lives in the rows and the logs.

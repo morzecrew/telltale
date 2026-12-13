@@ -3,7 +3,9 @@
 Reading:
   telltale list                          every spec: number, status, title
   telltale show NNNN [ROW | pN]          a spec's rows and logs, one row, or one phase's log
-  telltale pending NNNN [--check]        proposals no row or decline has answered yet
+  telltale pending [NNNN] [--check]      what waits for the owner: proposals no row or decline has answered, choices
+                                         made on their behalf, a Status line or an audit fallen behind; every spec
+                                         without NNNN. --check exits 2 while a proposal waits
   telltale render NNNN                   the whole spec as Markdown, for people
   telltale rows PATH...                  the rows, across every spec, that govern each file or directory
   telltale check [NNNN...] [--base REF]  the rules; with --base, also append-only and silence
@@ -37,6 +39,7 @@ Writing the design (spec-writer):
   telltale row grade NNNN ROW G --why W
   telltale row amend NNNN ROW [--text T] [--path GLOB]... [--option ALT]... [--lean ALT] [--from pN#K] --why W
   telltale row decline NNNN --from pN#K --why W
+                                         a proposal, or a choice made on the owner's behalf: the row stands as written
   telltale migrate [--dry-run]           Markdown RFCs (rfcs/*.md, logs/*.md) into .telltale/specs/
   telltale migrate --from torve [--dry-run]
                                          torve's specs (.torve/specs/, .torve/archive/) into .telltale/specs/
@@ -114,17 +117,66 @@ def cmd_show(root: Path, a: argparse.Namespace) -> int:
     return 0
 
 
+def proposals(spec: core.Spec) -> int:
+    return sum(1 for p in spec.phases() for e in spec.log(p)["entries"] if e.get("proposal"))
+
+
+def owner_choices(spec: core.Spec) -> list[tuple[str, dict[str, object]]]:
+    """Every phase's choices made on the owner's behalf, but those a proposal carries: pending lists them as proposals."""
+    return [(h, e) for p in spec.phases() for h, e in core.choices(spec, p) if not e.get("proposal")]
+
+
+def behind(spec: core.Spec, moved: dict[int, int]) -> list[str]:
+    """What has fallen behind the work: a Status line that still says Draft, code changed outside any phase."""
+    out = []
+    built = [p for p in spec.phases() if p != core.AUDIT]
+    if built and spec.is_draft():
+        out.append(f"the Status line says {spec.status().split(' — ')[0] or 'nothing'}, yet phase {built[-1]} is logged "
+                   "(while it reads Draft, a session adds LOCKED rows without the owner)")
+    if moved.get(spec.number):
+        out.append(f"{moved[spec.number]} commit(s) since the spec last changed touched files its LOCKED rows govern "
+                   f"(telltale audit {spec.number})")
+    return out
+
+
 def cmd_pending(root: Path, a: argparse.Namespace) -> int:
+    if a.spec is None:
+        return pending_all(root, a.check)
     spec = core.get_spec(root, a.spec)
     waiting = core.pending(spec)
-    total = sum(1 for p in spec.phases() for e in spec.log(p)["entries"] if e.get("proposal"))
-    print(f"Spec {spec.number:04d}: {len(waiting)} of {total} proposal(s) not answered")
+    print(f"Spec {spec.number:04d}: {len(waiting)} of {proposals(spec)} proposal(s) not answered")
     for handle, e in waiting:
-        print(f"  {handle}  decision {e.get('decision')} ({e.get('action')}, {e.get('at', 'no instant')}): {first_line(e['proposal'], 140)}")
+        print(f"  {handle}  decision {e.get('decision')} ({e.get('action')}, {e.get('at', 'no instant')}): "
+              f"{first_line(e['proposal'], 140)}{passed_over(e)}")
     if waiting:
         print("answer each: telltale row add NNNN --from pN#K (the row as proposed; --grade and --text override it), "
               "telltale row amend NNNN ROW ... --from pN#K --why W, or telltale row decline NNNN --from pN#K --why W")
+    chosen = owner_choices(spec)
+    print_choices(chosen)
+    if chosen:
+        print("settle each: keep or flip it by writing that into its row (telltale row grade or amend NNNN ROW ... --why W), "
+              "or keep the row as written and the code follows it in a later phase (telltale row decline NNNN --from pN#K --why W)")
+    for line in behind(spec, core.code_moved(root, [spec])):
+        print(f"behind: {line}")
     return 2 if a.check and waiting else 0
+
+
+def pending_all(root: Path, check: bool) -> int:
+    specs = core.all_specs(root)
+    moved = core.code_moved(root, specs)
+    asked = unanswered = listed = 0
+    for spec in specs:
+        waiting, chosen = len(core.pending(spec)), len(owner_choices(spec))
+        asked, unanswered = asked + proposals(spec), unanswered + waiting
+        why = ([f"{waiting} proposal(s)"] if waiting else []) + ([f"{chosen} choice(s) made on the owner's behalf"] if chosen else [])
+        why += behind(spec, moved)
+        if why:
+            listed += 1
+            print(f"{spec.number:04d}  {spec.title()}: {'; '.join(why)}")
+    print(f"{asked - unanswered} of {asked} proposal(s) answered; {listed} of {len(specs)} spec(s) wait for the owner")
+    if listed:
+        print("telltale pending NNNN lists what one spec waits for; in Claude Code, /telltale:settle NNNN puts each to the owner")
+    return 2 if check and unanswered else 0
 
 
 def cmd_render(root: Path, a: argparse.Namespace) -> int:
@@ -217,19 +269,25 @@ def cmd_status(root: Path, a: argparse.Namespace) -> int:
           f"halted {kinds.count('halted')}, departed {kinds.count('departed')}, decided {kinds.count('decided')}")
     for path, agents in core.shared_files(root, act.since).items():
         print(f"edited by more than one agent: {path} ({', '.join(agents)})")
-    print_choices(spec, act.phase)
+    print_choices(core.choices(spec, act.phase))
     return 0
 
 
-def print_choices(spec: core.Spec, phase: int) -> None:
-    found = core.choices(spec, phase)
+def passed_over(e: dict[str, object]) -> str:
+    """ [over: the options; lean the pick], for an entry that named what it passed over."""
+    options = e.get("options")
+    if not isinstance(options, list):
+        return ""
+    lean = f"; lean {first_line(e['lean'], 60)}" if e.get("lean") else ""
+    return f" [over: {' | '.join(first_line(o, 60) for o in options)}{lean}]"
+
+
+def print_choices(found: list[tuple[str, dict[str, object]]]) -> None:
     if not found:
         return
-    print("chosen on the owner's behalf; to flip one, settle its row the other way:")
+    print("chosen on the owner's behalf; to keep or flip one, settle its row that way:")
     for handle, e in found:
-        lean = f"; lean {first_line(e['lean'], 60)}" if e.get("lean") else ""
-        alts = f" [over: {' | '.join(first_line(o, 60) for o in e['options'])}{lean}]" if e.get("options") else ""
-        print(f"  {handle} row {e.get('decision')} ({e.get('grade')}, {e.get('action')}): {first_line(e.get('claim', ''), 100)}{alts}")
+        print(f"  {handle} row {e.get('decision')} ({e.get('grade')}, {e.get('action')}): {first_line(e.get('claim', ''), 100)}{passed_over(e)}")
 
 
 REVIEW = """\
@@ -372,7 +430,7 @@ def cmd_done(root: Path, a: argparse.Namespace) -> int:
         print(f"halted: {', '.join(halted)} — each needs the owner's decision")
     if waiting:
         print(f"proposals for the author: {', '.join(waiting)} — telltale pending {spec.number}, before the next phase starts")
-    print_choices(spec, act.phase)
+    print_choices(core.choices(spec, act.phase))
     shared = core.shared_files(root, act.since)
     if shared:
         print(f"{len(shared)} file(s) were edited by more than one agent; if they worked in parallel, the phase was too big to be one writer's")
@@ -492,7 +550,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("what", nargs="?")
     s.set_defaults(fn=cmd_show)
     s = sub.add_parser("pending")
-    s.add_argument("spec")
+    s.add_argument("spec", nargs="?")
     s.add_argument("--check", action="store_true")
     s.set_defaults(fn=cmd_pending)
     s = sub.add_parser("render")
