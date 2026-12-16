@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""telltale's Claude Code hooks.
+"""telltale's hooks, for Claude Code and, through its Claude Code hooks bridge, for dsh.
 
   telltale.py session-start   SessionStart: one line saying where the specs are and how to write them
   telltale.py pre-edit        PreToolUse on Edit|Write|MultiEdit|NotebookEdit: refuse hand edits to
@@ -25,6 +25,11 @@
 A problem from post-edit goes back on stderr with exit 2. Every other failure
 (no git, a malformed event, a bug here) lets the session carry on: a hook that
 breaks must not stop the work it checks.
+
+Under dsh (`telltale.py MODE dsh`, from dsh/hooks.json) the bridge drops a
+PreToolUse hook's context and always sends stop_hook_active false, so the rows
+over a file are shown after its first edit, and the stop check keeps its own
+once-in-a-row mark.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 from telltale import core
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "telltale"
+PATCHED = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", re.MULTILINE)  # dsh's apply_patch
 MIGRATED_LOG = re.compile(r"^\.telltale/(?:specs/[^/]+/)?logs/")
 OWNER = re.compile(r"\btelltale\b[^\n;&|]*\s--owner\b")
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "statusline-setup", "web-fetch"}
@@ -51,6 +57,7 @@ RULES = ("When reality contradicts a row: LOCKED, log a halt and stop; ASSUMED, 
          "(the row, value stated). Name what you passed over with --option (repeat it) and your pick with --lean, so the "
          "owner can flip the choice later; on a halt they are the owner's menu. Short of a halt, pick, log and carry on "
          "rather than stop to ask. Log before acting.")
+HARNESS = "claude-code"
 
 
 def lean_of(r: dict[str, Any]) -> str:
@@ -85,18 +92,23 @@ def first_seen(root: Path, event: dict[str, Any], keys: list[str]) -> list[str]:
     return fresh
 
 
-def rel_path(event: dict[str, Any], root: Path) -> str | None:
+def rel_paths(event: dict[str, Any], root: Path) -> list[str]:
+    """The files in this repository the edit writes: one for an edit tool, every file a dsh apply_patch names."""
     tool_input: dict[str, Any] = event.get("tool_input") or {}
-    raw = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
-    if not raw:
-        return None
-    path = Path(raw)
-    if not path.is_absolute():
-        path = Path(event.get("cwd") or root) / path
-    try:
-        return path.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return None
+    raws = [str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")]
+    if tool_input.get("command") != "view":  # dsh's str_replace_editor names its file `path`, and only views with it
+        raws.append(str(tool_input.get("path") or ""))
+    raws += PATCHED.findall(str(tool_input.get("input") or ""))
+    rels = []
+    for raw in filter(None, (r.strip() for r in raws)):
+        path = Path(raw)
+        if not path.is_absolute():
+            path = Path(event.get("cwd") or root) / path
+        try:
+            rels.append(path.resolve().relative_to(root.resolve()).as_posix())
+        except ValueError:
+            continue
+    return list(dict.fromkeys(rels))
 
 
 def decide(decision: str, reason: str) -> int:
@@ -114,40 +126,48 @@ def session_start(event: dict[str, Any], root: Path) -> int:
     if not specs:
         return 0
     act = core.active(root)
-    if act:
-        print(f"telltale: phase {act.phase} of spec {act.spec:04d} is active (telltale status).")
-    print(f"This repository keeps {len(specs)} spec(s) in .telltale/specs/NNNN-slug/: design.md (prose), "
-          "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list`, "
-          "`telltale show NNNN`, and `telltale rows PATH` for the rows over a file; write rows and log entries only "
-          "with `telltale row ...` and `telltale log ...`"
-          f" (the command is {BIN} if `telltale` is not on PATH).")
-    return 0
+    lines = [f"telltale: phase {act.phase} of spec {act.spec:04d} is active (telltale status)."] if act else []
+    lines.append(f"This repository keeps {len(specs)} spec(s) in .telltale/specs/NNNN-slug/: design.md (prose), "
+                 "decisions.yaml (graded rows), phases/pN.yaml (phase logs). Read with `telltale list`, "
+                 "`telltale show NNNN`, and `telltale rows PATH` for the rows over a file; write rows and log entries only "
+                 "with `telltale row ...` and `telltale log ...`"
+                 f" (the command is {BIN} if `telltale` is not on PATH).")
+    return context("SessionStart", "\n".join(lines))
 
 
 def pre_edit(event: dict[str, Any], root: Path) -> int:
-    rel = rel_path(event, root)
-    if not rel:
+    rels = rel_paths(event, root)
+    act = core.active(root)
+    for rel in rels:
+        refusal = refused_edit(root, rel, act)
+        if refusal:
+            return deny(refusal)
+    if HARNESS == "dsh":  # the bridge drops a PreToolUse hook's context: post-edit shows the rows
         return 0
+    shown = row_context(root, event, rels, act)
+    return context("PreToolUse", shown) if shown else 0
+
+
+def refused_edit(root: Path, rel: str, act: core.Active | None) -> str:
+    """Why this file may not be edited now, or nothing."""
     if rel.startswith(".telltale/") and rel.endswith((".yaml", ".yml")):
         what = "a phase log: telltale log add / telltale log note" if "/phases/" in rel else "the rows: telltale row add / grade / amend / decline"
-        return deny(f"{rel} is written only by the telltale command, so it stays valid and append-only. For {what} "
-                    "(telltale --help lists every verb).")
+        return (f"{rel} is written only by the telltale command, so it stays valid and append-only. For {what} "
+                "(telltale --help lists every verb).")
     if MIGRATED_LOG.match(rel):
-        return deny(f"{rel} is a log telltale migrate kept as written, for the rows and code that cite it; it never "
-                    "changes and none is added beside it. Log new work in a phase of the spec it builds: telltale start "
-                    "NNNN pN, then telltale log plan / add / note.")
-    act = core.active(root)
+        return (f"{rel} is a log telltale migrate kept as written, for the rows and code that cite it; it never "
+                "changes and none is added beside it. Log new work in a phase of the spec it builds: telltale start "
+                "NNNN pN, then telltale log plan / add / note.")
     if act:
         spec = core.get_spec(root, str(act.spec))
         if rel == spec.rel(spec.design):
-            return deny(f"phase {act.phase} of spec {spec.number:04d} is active, and a phase never edits its spec: what the "
-                        "design gets wrong goes in an entry's --proposal. `telltale done` ends the phase.")
+            return (f"phase {act.phase} of spec {spec.number:04d} is active, and a phase never edits its spec: what the "
+                    "design gets wrong goes in an entry's --proposal. `telltale done` ends the phase.")
         if not rel.startswith(".telltale/") and not core.has_plan(spec, act.phase):
-            return deny(f"phase {act.phase} of spec {spec.number:04d} is active and has no plan yet. Log it first: "
-                        'telltale log plan "..." with the files you will touch, the row behind each non-trivial choice, '
-                        "and the decisions the spec does not settle.")
-    shown = row_context(root, event, [rel], act)
-    return context("PreToolUse", shown) if shown else 0
+            return (f"phase {act.phase} of spec {spec.number:04d} is active and has no plan yet. Log it first: "
+                    'telltale log plan "..." with the files you will touch, the row behind each non-trivial choice, '
+                    "and the decisions the spec does not settle.")
+    return ""
 
 
 def row_context(root: Path, event: dict[str, Any], rels: list[str], act: core.Active | None) -> str:
@@ -221,21 +241,24 @@ def post_bash(event: dict[str, Any], root: Path) -> int:
 
 
 def post_edit(event: dict[str, Any], root: Path) -> int:
-    rel = rel_path(event, root)
-    if rel and not rel.startswith(".telltale/") and core.active(root):
-        core.record_touch(root, str(event.get("session_id") or ""), agent_of(event), rel)
-    m = re.match(r"^\.telltale/specs/(\d{4})-[^/]+/design\.md$", rel or "")
-    if not m:
-        return 0
-    spec = next((r for r in core.all_specs(root) if r.rel(r.design) == rel), None)
-    if spec is None:
-        return 0
-    rep = core.Report()
-    core.check_design(spec, spec.rows() if spec.rows_file.exists() else None, rep)
-    if not rep.problems:
-        return 0
-    print(f"telltale: {rel} fails its check. Fix it now:\n" + "\n".join(rep.problems), file=sys.stderr)
-    return 2
+    rels = rel_paths(event, root)
+    act = core.active(root)
+    for rel in rels:
+        if act and not rel.startswith(".telltale/"):
+            core.record_touch(root, str(event.get("session_id") or ""), agent_of(event), rel)
+    designs = [r for r in core.all_specs(root) if r.rel(r.design) in rels] if any(
+        re.match(r"^\.telltale/specs/\d{4}-[^/]+/design\.md$", rel) for rel in rels) else []
+    problems = []
+    for spec in designs:
+        rep = core.Report()
+        core.check_design(spec, spec.rows() if spec.rows_file.exists() else None, rep)
+        if rep.problems:
+            problems.append(f"telltale: {spec.rel(spec.design)} fails its check. Fix it now:\n" + "\n".join(rep.problems))
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 2
+    shown = row_context(root, event, rels, act) if HARNESS == "dsh" else ""
+    return context("PostToolUse", shown) if shown else 0
 
 
 def changed_specs(root: Path, base: str | None) -> list[core.Spec]:
@@ -254,7 +277,8 @@ def subagent_start(event: dict[str, Any], root: Path) -> int:
     spec = core.get_spec(root, str(act.spec))
     rows = [f"  {r.get('id')} {r.get('grade') or 'LOCKED'}: {str(r.get('text', '')).strip()[:300]}{lean_of(r)}"
             + (f" [governs {', '.join(r['paths'])}]" if r.get("paths") else "") for r in spec.rows()["decisions"][:40]]
-    who = agent_of(event)
+    # dsh's bridge names a subagent by its own session, with no agent_id.
+    who = str(event.get("agent_id") or f"sub-{str(event.get('session_id') or '')[:8]}")
     head = (f"telltale: you are working inside phase {act.phase} of spec {spec.number:04d} ({spec.title()}); its design is "
             f"{spec.rel(spec.design)}. Its rows:")
     how = (f'Log with: telltale log add --decision ROW|unlisted --class CLASS --claim "..." --evidence path:line --by {who} '
@@ -282,6 +306,13 @@ def subagent_stop(event: dict[str, Any], root: Path) -> int:
 def stop(event: dict[str, Any], root: Path) -> int:
     if event.get("stop_hook_active") or not core.specs_dir(root).is_dir():
         return 0
+    # dsh's bridge always sends stop_hook_active false: a stop right after a blocked one passes, as Claude Code's would.
+    mark = core.state_dir(root) / "stop-blocked"
+    if HARNESS == "dsh" and mark.exists():
+        blocked_for = mark.read_text()
+        mark.unlink()
+        if blocked_for == str(event.get("session_id") or ""):
+            return 0
     base = core.merge_base(root)
     rep = core.Report()
     mine = changed_specs(root, base)
@@ -293,6 +324,9 @@ def stop(event: dict[str, Any], root: Path) -> int:
     if rep.problems:
         reason = "telltale: the specs this branch touched fail their check. Fix them before you stop:\n"
         print(json.dumps({"decision": "block", "reason": reason + "\n".join(rep.lines())}))
+        if HARNESS == "dsh":
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.write_text(str(event.get("session_id") or ""))
     return 0
 
 
@@ -301,6 +335,8 @@ HANDLERS = {"session-start": session_start, "pre-edit": pre_edit, "pre-bash": pr
 
 
 def main(argv: list[str]) -> int:
+    global HARNESS
+    HARNESS = argv[2] if len(argv) > 2 else "claude-code"
     try:
         event = json.load(sys.stdin)
         root = core.find_root(Path(event.get("cwd") or "."))

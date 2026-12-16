@@ -1,7 +1,8 @@
 # Working in telltale
 
-telltale is a Claude Code plugin: `plugin/` is what installs, everything else
-is for working on it.
+telltale is a Claude Code plugin and a dsh bundle: `plugin/` is what Claude
+Code installs, and `package.json` with `dsh/` makes the dsh bundle, which ships
+`plugin/` too. Everything else is for working on it.
 
 ## Commands
 
@@ -25,6 +26,12 @@ python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-ru
   on, so code the oldest supported Python cannot run fails silently: it
   supports Python 3.9, the `python3` a Mac ships, and `pyright` and CI check
   against it.
+- A hook's rule lives in `plugin/hooks/telltale.py` for both harnesses. `dsh/`
+  only wires it: `dsh/hooks.json` names dsh's tools and passes `dsh`, which the
+  script reads where the bridge differs. To try a change in dsh, install the
+  checkout into a spare profile: `dsh plugin --profile NAME add
+  @deepseek-ai/dsh-hooks-claude-code@V @deepseek-ai/dsh-hook-protocol@V
+  /path/to/telltale`, with V from `dsh --version`.
 - `plugin/skills/` holds skills that started in morzecrew/agent-skills. A
   change of general value is offered there too.
 - New logic carries its test. A bug fix carries the test that failed before it.
@@ -35,8 +42,8 @@ python3 .agents/skills/keep-a-changelog/scripts/validate_changelog.py --house-ru
   following the `keep-a-changelog` skill.
 - A release is the owner's. A pull request moves `[Unreleased]` into
   `## [X.Y.Z] - YYYY-MM-DD` and sets `version` in
-  `plugin/.claude-plugin/plugin.json`; once it merges, the owner pushes the tag
-  `vX.Y.Z`, and the Release workflow publishes that section as the release
-  notes.
+  `plugin/.claude-plugin/plugin.json` and `package.json`; once it merges, the
+  owner pushes the tag `vX.Y.Z`, and the Release workflow publishes that
+  section as the release notes.
 - Public text (commits, pull requests, issues, docs) names no machine: no home
   paths, hostnames, ports or addresses.

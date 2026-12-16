@@ -34,6 +34,8 @@ def telltale(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(BIN), "--root", str(root), *args], check=False, capture_output=True, text=True, cwd=root)
 
 
-def hook(root: Path, mode: str, event: dict[str, object]) -> subprocess.CompletedProcess[str]:
+def hook(root: Path, mode: str, event: dict[str, object], *harness: str) -> subprocess.CompletedProcess[str]:
+    """Run a hook as the harness would: Claude Code by default, dsh's bridge when `harness` is "dsh"."""
     event = {"cwd": str(root), **event}
-    return subprocess.run([sys.executable, str(HOOK), mode], check=False, input=json.dumps(event), capture_output=True, text=True, cwd=root)
+    return subprocess.run([sys.executable, str(HOOK), mode, *harness], check=False, input=json.dumps(event), capture_output=True,
+                          text=True, cwd=root)

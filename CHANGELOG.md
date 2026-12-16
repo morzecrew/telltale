@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- ...
+- telltale runs in dsh as a bundle installed beside dsh's Claude Code hooks bridge, with the same hooks and skills; the owner's commands are `/telltale-run`, `/telltale-settle` and `/telltale-status`. The README names what the bridge cannot carry.
 
 ### Changed
 
