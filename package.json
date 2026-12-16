@@ -1,6 +1,6 @@
 {
   "name": "@morzecrew/telltale",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "description": "telltale for dsh: graded specs, phase logs and their hooks, through dsh's Claude Code hooks bridge",
   "license": "MIT",
