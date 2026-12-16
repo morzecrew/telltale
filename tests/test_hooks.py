@@ -158,6 +158,45 @@ class Hooks(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, ""))
         self.assertIn("hook skipped", done.stderr)
 
+    # dsh's Claude Code hooks bridge: its own tool names and patch format, no PreToolUse context, stop_hook_active always false.
+
+    def dsh(self, mode: str, tool: str, tool_input: dict[str, object], **extra: object) -> subprocess.CompletedProcess[str]:
+        return hook(self.root, mode, {"session_id": "d1", "tool_name": tool, "tool_input": tool_input, **extra}, "dsh")
+
+    def test_dsh_shows_the_rows_after_the_first_edit_not_before(self) -> None:
+        self.assertEqual(self.dsh("pre-edit", "edit", {"file_path": "src/store.py"}).stdout, "", "the bridge drops it")
+        shown = self.added(self.dsh("post-edit", "edit", {"file_path": "src/store.py"}))
+        self.assertIn("Spec 0001 row 1 (LOCKED), over src/store.py: Redis.", shown)
+        self.assertEqual(self.dsh("post-edit", "write", {"file_path": "src/store.py"}).stdout, "")
+
+    def test_dsh_patches_answer_for_every_file_they_name(self) -> None:
+        rows = next(self.folder.glob("decisions.yaml")).relative_to(self.root).as_posix()
+        patch = f"*** Begin Patch\n*** Update File: src/store.py\n@@\n-a\n+b\n*** Update File: {rows}\n@@\n-x\n+y\n*** End Patch"
+        done = self.dsh("pre-edit", "apply_patch", {"input": patch})
+        self.assertEqual(self.decision(done), "deny")
+        self.assertIn("decisions.yaml is written only by the telltale command", done.stdout)
+        moved = "*** Begin Patch\n*** Update File: README.md\n*** Move to: src/readme.py\n@@\n-x\n+y\n*** End Patch"
+        self.assertEqual(self.dsh("pre-edit", "apply_patch", {"input": moved}).stdout, "")
+        self.assertIn("over src/readme.py", self.added(self.dsh("post-edit", "apply_patch", {"input": moved})))
+
+    def test_dsh_str_replace_editor_is_an_edit_except_when_it_views(self) -> None:
+        rows = str(self.folder / "decisions.yaml")
+        self.assertEqual(self.decision(self.dsh("pre-edit", "str_replace_editor", {"command": "str_replace", "path": rows})), "deny")
+        self.assertEqual(self.dsh("pre-edit", "str_replace_editor", {"command": "view", "path": rows}).stdout, "")
+
+    def test_dsh_stop_blocks_once_without_stop_hook_active(self) -> None:
+        (self.root / "src" / "store.py").write_text("b\n")
+        stop = {"session_id": "d1", "stop_hook_active": False}
+        self.assertEqual(json.loads(hook(self.root, "stop", stop, "dsh").stdout)["decision"], "block")
+        self.assertEqual(hook(self.root, "stop", stop, "dsh").stdout, "", "the stop right after a block passes")
+        self.assertIn("block", hook(self.root, "stop", stop, "dsh").stdout, "the next one is checked again")
+        self.assertIn("block", hook(self.root, "stop", {**stop, "session_id": "d2"}, "dsh").stdout, "a mark is per session")
+
+    def test_dsh_names_a_subagent_by_its_session(self) -> None:
+        telltale(self.root, "start", "1", "p1")
+        shown = self.added(hook(self.root, "subagent-start", {"session_id": "child-9f3a2b7c11"}, "dsh"))
+        self.assertIn("--by sub-child-9f", shown)
+
 
 if __name__ == "__main__":
     unittest.main()

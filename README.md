@@ -140,6 +140,33 @@ CI needs no Claude Code: clone a release and run the command from it.
 
 `telltale pending --check` there also fails while a proposal waits.
 
+## On dsh
+
+telltale also runs in [dsh](https://github.com/deepseek-ai/deepseek-harness),
+DeepSeek's harness, as a dsh bundle: dsh's Claude Code hooks bridge runs the
+same hooks, and the same skills join dsh's catalog. Install it into the profile
+you boot (`web`, `tui`, `headless`), with the bridge and its protocol at your
+dsh version:
+
+```sh
+v=$(dsh --version)
+dsh plugin --profile web add "@deepseek-ai/dsh-hooks-claude-code@$v" \
+  "@deepseek-ai/dsh-hook-protocol@$v" github:morzecrew/telltale#v0.8.0
+```
+
+It installs on dsh 0.3.x and was tried on 0.3.0-rc.2. The `telltale` command is
+on the agent's PATH. What differs from Claude Code is what the bridge cannot
+carry:
+
+- The owner's commands are `/telltale-run`, `/telltale-settle` and
+  `/telltale-status`: dsh does not put a plugin's name before its skills'.
+- The rows over a file are shown after its first edit, not before it: the
+  bridge drops what a hook adds before a tool runs.
+- A subagent's stop is not checked; the session's own stop still checks every
+  file the branch changed.
+- `--owner` is always refused from a session, since the bridge does not say
+  whether a person answers the prompt: the owner runs it.
+
 ## Why this shape
 
 telltale began as checks on the log traces a scenario prints. Measured against a

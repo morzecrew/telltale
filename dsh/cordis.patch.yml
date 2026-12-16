@@ -1,0 +1,11 @@
+# The layer dsh applies when a profile lists this bundle. telltale's plugin provides the paths of its files; the Claude
+# Code hooks bridge, installed beside it in the profile, runs telltale's hooks from them.
+- insert:
+    - id: telltale
+      name: '@morzecrew/telltale'
+    - id: telltale-hooks
+      name: '@deepseek-ai/dsh-hooks-claude-code'
+      inject: [telltale]
+      config:
+        configPath: !!js ctx.telltale.hooks
+        pluginRoot: !!js ctx.telltale.plugin

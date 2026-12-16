@@ -55,8 +55,10 @@ telltale does not:
    its own spec; and a stop, by a session or a subagent, while what it changed
    fails the check, once in a row.
 
-Claude Code is the only harness until the goals are met on it. Another
-harness is an adapter, not a redesign.
+Claude Code is the reference harness: the goals are measured on it. dsh runs
+telltale through its Claude Code hooks bridge, an adapter over the same hooks
+and skills; what the bridge cannot carry is named in the README, not rebuilt.
+Another harness is an adapter too, not a redesign.
 
 ## How a change earns its place
 
